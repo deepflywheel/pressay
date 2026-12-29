@@ -315,10 +315,38 @@ const TEXT: Record<string, Record<string, string>> = {
     'zh-CN': '免费额度已用完',
     'zh-TW': '免費額度已用完',
   },
+  asrRetry: { 'en-US': 'Retry', 'zh-CN': '重试', 'zh-TW': '重試' },
+  asrCancel: { 'en-US': 'Cancel', 'zh-CN': '取消', 'zh-TW': '取消' },
+  asrPending: { 'en-US': 'Recognition failed', 'zh-CN': '识别失败', 'zh-TW': '辨識失敗' },
+  asrTransient: {
+    'en-US': 'Recognition failed. Leaving discards the recording.',
+    'zh-CN': '识别失败，离开后录音将丢弃',
+    'zh-TW': '辨識失敗，離開後將捨棄錄音',
+  },
+  asrRunning: {
+    'en-US': 'Recognizing again…',
+    'zh-CN': '正在重新识别……',
+    'zh-TW': '正在重新辨識……',
+  },
   backupSlow: {
     'en-US': 'Taking longer than usual…',
     'zh-CN': '比平常花的时间更长……',
     'zh-TW': '比平常花的時間更長……',
+  },
+  check_translation: {
+    'en-US': 'The original may be incomplete. Check the translation.',
+    'zh-CN': '原文可能未识别完整，请核对译文。',
+    'zh-TW': '原文可能未辨識完整，請核對譯文。',
+  },
+  check_raw: {
+    'en-US': 'Formatting failed. Check for missing content.',
+    'zh-CN': '未能完成整理，内容可能不完整，请核对。',
+    'zh-TW': '未能完成整理，內容可能不完整，請核對。',
+  },
+  check_dictation: {
+    'en-US': 'Check for missing content.',
+    'zh-CN': '部分内容可能未识别完整，请核对。',
+    'zh-TW': '部分內容可能未辨識完整，請核對。',
   },
   upgradePro: { 'en-US': 'Upgrade to Pro', 'zh-CN': '升级 Pro', 'zh-TW': '升級 Pro' },
   updateRequired: {
@@ -879,6 +907,7 @@ export class ImeController implements KeyboardActions {
    * detached run keep listening for DETACHED_CAPTURE_GRACE_MS on its own microphone and then stop normally, so it
    * refines and lands instead of dying with the process.
    */
+  private purchasingSession: ImeVoiceSession | null = null;
   private detachedSession: ImeVoiceSession | null = null;
   private detachedStopTimer: number | null = null;
 
@@ -899,6 +928,7 @@ export class ImeController implements KeyboardActions {
     if (!session || !session.running) return;
     const run = this.run;
     if (
+      (this.purchasingSession === session || session.transferringCapture) &&
       session.isConfirmed &&
       !this.secureInput &&
       run?.session === session &&
@@ -927,7 +957,7 @@ export class ImeController implements KeyboardActions {
   /** The keyboard is back over a field (Android `onStartInputView`): a detached run delivers here again. */
   private reattachRun(): void {
     const session = this.detachedSession;
-    if (!session || this.secureInput) return;
+    if (!session || this.secureInput || this.purchasingSession === session) return;
     if (this.session === session && session.running) {
       if (!this.run || this.run.session !== session || !this.canDeliver(this.run)) {
         this.clearDetachedStop();
@@ -1486,7 +1516,16 @@ export class ImeController implements KeyboardActions {
   }
 
   private upgradeAction(): { label: string; perform: () => void } {
-    return { label: this.tr('upgradePro'), perform: () => this.openWeb(this.pricingUrl()) };
+    return {
+      label: this.tr('upgradePro'),
+      perform: () => {
+        const session = this.session;
+        this.purchasingSession = session;
+        this.openWeb(this.pricingUrl(), () => {
+          if (this.purchasingSession === session) this.purchasingSession = null;
+        });
+      },
+    };
   }
 
   /** Pro is bought on the website on HarmonyOS (no store channel): the pricing page in the user's language. */
@@ -1494,7 +1533,7 @@ export class ImeController implements KeyboardActions {
     return `https://pressay.ai${WEB_PREFIX[this.locale()] ?? '/en'}/pricing/`;
   }
 
-  private openWeb(url: string): void {
+  private openWeb(url: string, failed?: () => void): void {
     try {
       this.context
         .startAbility({
@@ -1502,8 +1541,12 @@ export class ImeController implements KeyboardActions {
           entities: ['entity.system.browsable'],
           uri: url,
         })
-        .catch(() => this.showNotice(url, 'warning'));
+        .catch(() => {
+          failed?.();
+          this.showNotice(url, 'warning');
+        });
     } catch {
+      failed?.();
       this.showNotice(url, 'warning');
     }
   }
@@ -1659,6 +1702,7 @@ export class ImeController implements KeyboardActions {
    * translation targets, and otherwise hints how to add them (Android `showHoldHint`).
    */
   voicePressIn(_timestampMs: number): void {
+    if (this.session?.retryReady) this.abortRun();
     if (this.pressing === 'command' || this.runActive() || this.session?.running) return;
     this.pressing = 'capsule';
     this.startHold(() => {
@@ -1717,6 +1761,7 @@ export class ImeController implements KeyboardActions {
    * (Android `showHoldHint`).
    */
   commandPressIn(_timestampMs: number): void {
+    if (this.session?.retryReady) this.abortRun();
     if (this.pressing !== null || this.runActive() || this.session?.running || this.secureInput)
       return;
     const selection = this.readSelection();
@@ -2028,6 +2073,10 @@ export class ImeController implements KeyboardActions {
     const appName = this.hostBundle;
     const context = command ? undefined : this.captureContext(ownerId);
     const localId = util.generateRandomUUID(false);
+    this.purchasingSession = null;
+    const originalHost = this.hostGeneration;
+    const originalBegin = this.selectionBegin;
+    const originalEnd = this.selectionEnd;
     const session = new ImeVoiceSession(
       this.store,
       this.clientHeader,
@@ -2109,6 +2158,41 @@ export class ImeController implements KeyboardActions {
             ? this.tr('durationUrgent').replace('{seconds}', String(remainingSeconds(remainingMs)))
             : this.tr('durationGentle');
           this.publishModel();
+        },
+        onRetry: (temporary) => {
+          if (this.session !== session) return;
+          const valid = (): boolean =>
+            this.keyboardVisible &&
+            !this.secureInput &&
+            this.hostGeneration === originalHost &&
+            this.store.authSnapshot().ownerId === ownerId &&
+            (!command ||
+              (originalBegin >= 0 &&
+                this.selectionBegin === originalBegin &&
+                this.selectionEnd === originalEnd &&
+                this.readSelection() === this.frozenSelection &&
+                !!this.writingContext &&
+                JSON.stringify(this.writingContext) === JSON.stringify(this.readWritingContext())));
+          if (!valid()) return this.abortRun();
+          this.showNotice(
+            this.tr(temporary ? 'asrTransient' : 'asrPending'),
+            'warning',
+            'file-asr',
+            {
+              label: this.tr('asrRetry'),
+              perform: () => {
+                if (this.session !== session || !session.retryReady) return;
+                if (!valid()) return this.abortRun();
+                this.showNotice(this.tr('asrRunning'), 'info', 'file-asr', {
+                  label: this.tr('asrCancel'),
+                  perform: () => {
+                    if (this.session === session) this.abortRun();
+                  },
+                });
+                session.retryFile();
+              },
+            },
+          );
         },
         onFallback: (quota) => {
           if (this.session !== session || this.secureInput || !this.keyboardVisible) return;
@@ -2403,6 +2487,17 @@ export class ImeController implements KeyboardActions {
     }
     const record = (status: HistoryStatus): boolean => {
       // Only a dictation written straight into the field opens a window (Android `opensObservation`).
+      if (status === 'inserted' && result.partialAsr)
+        this.showNotice(
+          this.tr(
+            mode === 'translation'
+              ? 'check_translation'
+              : result.quality === 'raw_recovery'
+                ? 'check_raw'
+                : 'check_dictation',
+          ),
+          'warning',
+        );
       if (status === 'inserted' && mode === 'dictation')
         this.scheduleObservation(result.text, ownerId, target);
       return recordRow(status);

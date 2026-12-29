@@ -218,52 +218,23 @@ describe('交付（deliver）', () => {
     );
   });
 
-  it('口述成稿时已切到 Sublime Text：写进当下光标，不切回发起应用，历史仍记发起应用', async () => {
-    nativeHelper.insertText.mockResolvedValueOnce({
-      inserted: true,
-      reason: null,
-      observationTargetId: 'actual-editor',
+  it.each(['changed', 'missing'])('目标 %s 时只复制，不写入当前光标', async (kind) => {
+    if (kind === 'missing') controller.session = null;
+    else
+      nativeHelper.focusContext.mockResolvedValueOnce({
+        ...startFocusRaw,
+        appName: 'Sublime Text',
+        appBundleId: 'com.sublimetext.4',
+        focusTargetId: 'sublime-editor',
+        windowId: 'sublime-window',
+      });
+    await expect(deliver('顺稿文本。')).resolves.toEqual({
+      outcome: 'clipboard',
+      reason: 'target-lost',
     });
-    nativeHelper.focusContext.mockResolvedValueOnce({
-      ...startFocusRaw,
-      appName: 'Sublime Text',
-      appBundleId: 'com.sublimetext.4',
-      appPid: 9_999,
-      focusTargetId: 'sublime-editor',
-      windowId: 'sublime-window',
-    });
-
-    const result = await deliver('顺稿文本。');
-
-    expect(result).toEqual({ outcome: 'inserted' });
-    expect(nativeHelper.focusContext).toHaveBeenCalledOnce();
-    expect(nativeHelper.insertText).toHaveBeenCalledWith('顺稿文本。', {
-      ...(process.platform === 'darwin'
-        ? { expectedAppPid: 9_999, expectedTargetId: 'sublime-editor' }
-        : {}),
-      captureObservationTarget: true,
-    });
-    expect(historyStore.append).toHaveBeenCalledWith(
-      expect.objectContaining({ appName: '起始应用', status: 'inserted' }),
-    );
-    // The observation window follows the actual control that is written, not the old control in the application.
-    expect(dictionaryObservation.open).toHaveBeenCalledWith(
-      expect.objectContaining({
-        targetId: 'actual-editor',
-      }),
-    );
-  });
-
-  it('没有冻结目标也照常写入当下光标：发起应用只是身份，不是口述的写入条件', async () => {
-    controller.session = null;
-
-    await expect(deliver('没有冻结目标')).resolves.toEqual({ outcome: 'inserted' });
-    expect(nativeHelper.insertText).toHaveBeenCalledWith('没有冻结目标', {
-      ...(process.platform === 'darwin'
-        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
-        : {}),
-      captureObservationTarget: true,
-    });
+    expect(nativeHelper.insertText).not.toHaveBeenCalled();
+    expect(clipboard.writeText).toHaveBeenCalledWith('顺稿文本。');
+    expect(historyStore.append).toHaveBeenCalledWith(expect.objectContaining({ status: 'copied' }));
     expect(dictionaryObservation.open).not.toHaveBeenCalled();
   });
 

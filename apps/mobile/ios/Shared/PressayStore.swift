@@ -701,6 +701,7 @@ enum PressayRunStore {
   enum File: String, CaseIterable {
     case request = "request.json"
     case commit = "commit.json"
+    case retry = "retry.json"
     case stop = "stop.json"
     case cancel = "cancel.json"
     case phase = "phase.json"

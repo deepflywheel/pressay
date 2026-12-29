@@ -1,10 +1,6 @@
 import { runtimeProfileLabel } from '../../shared/runtime-profile.js';
 import { compareRecovery } from './recovery-comparison.js';
-import {
-  segmentedAsrRemainingMs,
-  speechTerminalTimeoutMs,
-  unacceptedTranscript,
-} from '@pressay/contracts';
+import { speechTerminalTimeoutMs, unacceptedTranscript } from '@pressay/contracts';
 import type {
   ClientAsrDiagnostics,
   SpeechAttemptTiming,
@@ -26,7 +22,6 @@ import {
   speechStreamLossAction,
   speechStopRoute,
   speechStreamLossLeavesGap,
-  SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
   SPEECH_FLOW_AUDIO_FRAME_MS,
   SPEECH_RECORDING_MAX_SAMPLES,
   SPEECH_FLOW_CONNECT_TIMEOUT_MS,
@@ -155,6 +150,7 @@ export interface AudioChannelCallbacks {
   readCaptureClock?(): Promise<VoiceCaptureClock | null>;
   onRecordingFrame?(sequence: number, frame: Uint8Array): Promise<void>;
   onRecordingSeal?(complete: boolean, frames: number, samples: number): Promise<void>;
+  onFileRetry?(): Promise<boolean>;
   onFileRecoverySelected?(): Promise<{ text: string; ticket: VoiceFileTicket | null } | null>;
   onFileRecoveryCancelled?(): void;
   onFileRecovery?(): Promise<{ text: string; ticket: VoiceFileTicket | null } | null>;
@@ -227,6 +223,7 @@ export class AudioChannel {
   private fileTrigger?: SpeechAttemptTiming['trigger'];
   private filePendingAudioMs?: number;
   private fileAttempted = false;
+  private fileEpoch = 0;
   private filePending = false;
   private fileCancellationSent = false;
   private fileEmpty = false;
@@ -385,7 +382,6 @@ export class AudioChannel {
     if (this.closed || this.asrWinner) return;
     this.reportRealtimeAsr(this.realtimeAsrStep, 'superseded');
     this.clearFallbackTimer();
-    this.clearRealtimeDeadline();
     this.fileTrigger ??= this.knownAudioGap
       ? 'gap'
       : this.realtimeAsrStep === 'finish'
@@ -417,13 +413,40 @@ export class AudioChannel {
       this.canRecoverFile ? 'file_recovery' : 'fail',
     );
     if (this.canRecoverFile) this.useFileOnly();
-    else {
+    else if (!this.useRemainingText()) {
       this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
     }
   }
 
   private finishFileFailure(): void {
     if (this.closed || this.asrWinner) return;
+    if (this.useRemainingText()) return;
+    if (
+      !this.fileEmpty &&
+      this.canRecoverFile &&
+      this.callbacks.onFileRetry &&
+      !this.localTranscript().trim()
+    ) {
+      const epoch = ++this.fileEpoch;
+      this.clearRealtimeDeadline();
+      this.clearFallbackTimer();
+      this.clearTerminalTimer();
+      this.closeConnectionsForReplacement();
+      void this.callbacks
+        .onFileRetry()
+        .catch(() => false)
+        .then((accepted) => {
+          if (this.closed || epoch !== this.fileEpoch) return;
+          if (!accepted) {
+            this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
+            return;
+          }
+          this.fileAttempted = false;
+          this.fileCancellationSent = false;
+          void this.recoverCompleteFile();
+        });
+      return;
+    }
     if (this.unsafeRealtime || this.localTranscript().trim()) {
       this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
     } else if (this.fileEmpty) {
@@ -448,6 +471,7 @@ export class AudioChannel {
       !this.stopRequested
     )
       return;
+    const epoch = ++this.fileEpoch;
     this.fileAttempted = true;
     this.reportDiagnostic({
       event: 'file_asr_started',
@@ -472,9 +496,9 @@ export class AudioChannel {
         this.reportDiagnostic({ event: 'file_asr_prepare_failed' });
         throw new Error('file recovery preparation failed');
       }
-      if (this.closed || this.asrWinner) return;
+      if (this.closed || epoch !== this.fileEpoch || this.asrWinner) return;
       const recovered = await this.callbacks.onFileRecovery?.();
-      if (this.closed || this.asrWinner) return;
+      if (this.closed || epoch !== this.fileEpoch || this.asrWinner) return;
       if (!recovered) throw new Error('file recovery unavailable');
       if (!recovered.text.trim()) {
         this.fileEmpty = true;
@@ -522,10 +546,11 @@ export class AudioChannel {
       this.transcriptEnded = true;
       this.sendStop();
     } catch {
+      if (epoch !== this.fileEpoch) return;
       if (!this.closed && this.asrWinner === 'file' && this.hasStableText()) this.publishLocalRaw();
       else if (!this.closed && this.fileOnly) this.finishFileFailure();
     } finally {
-      this.filePending = false;
+      if (epoch === this.fileEpoch) this.filePending = false;
     }
   }
 
@@ -1294,6 +1319,7 @@ export class AudioChannel {
     }
     this.reportRecoveryDecision(this.stopRequested ? 'asr_finish' : 'asr_stream', trigger, 'fail');
     this.queuedFrames = [];
+    if (this.useRemainingText()) return;
     if (this.hasStableText()) this.callbacks.onForcedStop(reason);
     this.finishWithError();
   }
@@ -1304,7 +1330,11 @@ export class AudioChannel {
     const translation =
       (this.outputLanguageOverride ?? this.ticket?.config.outputLanguage ?? 'auto') !== 'auto';
     const snapshot = segmented && !translation ? this.segmentedSnapshot : undefined;
-    return recoverTranscript(raw, segmented ? this.segmentedPendingText : '', snapshot);
+    return recoverTranscript(
+      raw,
+      segmented || this.segmentedTimedOut ? this.segmentedPendingText : '',
+      snapshot,
+    );
   }
 
   /** When the text channel cannot be delivered, use the existing drafts and transcripts on the local machine for backup. */
@@ -1354,9 +1384,9 @@ export class AudioChannel {
         message.endMs,
         message.startMs,
       );
-    if (this.ticket?.config.flow && message.type === 'transcript_partial') {
+    if (message.type === 'transcript_partial') {
       this.segmentedPendingText = message.text ?? '';
-      return;
+      if (this.ticket?.config.flow) return;
     }
     if (message.type === 'transcript_final') {
       const { type: _type, ...final } = message;
@@ -1528,6 +1558,7 @@ export class AudioChannel {
     this.stopRequested = true;
     this.stopRequestedAt = Date.now();
     this.stoppedAtMonotonic = performance.now();
+    this.armRealtimeDeadline();
     this.sendRecordingStopped();
     // Continued from the stop: The budget starts from this moment, and even during offline periods, it must be settled.
     this.armReconnectDeadline();
@@ -1546,7 +1577,6 @@ export class AudioChannel {
       void this.recoverCompleteFile();
       return;
     }
-    this.armRealtimeDeadline();
     this.armFallbackTimer();
     this.finishAfterDrain();
   }
@@ -1625,22 +1655,10 @@ export class AudioChannel {
     this.reportDiagnostic({ event: 'asr_finish_started' });
     let result: Awaited<ReturnType<MainSpeechStream['finish']>>;
     try {
-      const remaining = this.ticket?.config.flow
-        ? segmentedAsrRemainingMs(
-            (this.recording.samples * 1000) / AUDIO_FORMAT.sampleRateHz,
-            Date.now() - this.stopRequestedAt,
-          )
-        : this.canRecoverFile
-          ? Math.max(
-              1,
-              Math.ceil(
-                speechRealtimeDeadlineMs(
-                  (this.recording.samples * 1_000) / AUDIO_FORMAT.sampleRateHz,
-                ) -
-                  (performance.now() - this.stoppedAtMonotonic!),
-              ),
-            )
-          : SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS;
+      const remaining = Math.max(
+        0,
+        Math.ceil(SPEECH_FALLBACK.automaticAsrMs - (performance.now() - this.stoppedAtMonotonic!)),
+      );
       result = remaining === 0 ? 'timeout' : await stream.finish(remaining);
     } catch {
       this.reportRealtimeAsr('finish', 'error');
@@ -1655,40 +1673,16 @@ export class AudioChannel {
       this.streamGeneration !== generation
     )
       return;
-    const deadline = result === 'timeout' && !!this.ticket?.config.flow;
-    if (result === 'incomplete') {
-      this.rejectIncomplete('receipt_mismatch');
-      return;
-    }
-    if (result === 'finalized' || deadline) {
+    if (result === 'incomplete') return this.rejectIncomplete('receipt_mismatch');
+    if (result === 'finalized') {
       this.checkedCoverage = true;
-      const reason = this.coverage.rejectionReason(deadline, this.segmentedPendingText);
-      if (reason) {
-        this.rejectIncomplete(reason);
+      const reason = this.coverage.rejectionReason(false, this.segmentedPendingText);
+      if (reason) return this.rejectIncomplete(reason);
+      if (!this.hasStableText() && this.filePending) {
+        this.reportRealtimeAsr('finish', 'empty');
+        this.useFileOnly();
         return;
       }
-    }
-    // By the deadline, there are no deliverables available on this machine (stable transcription, temporary tail, confirmed snapshot): No real-time winner is recognized.
-    // Abrupt termination due to completion failure, to be handed over to file recognition for recovery, to avoid direct failure and loss of recording.
-    if (
-      result === 'timeout' &&
-      this.ticket?.config.flow &&
-      !this.knownAudioGap &&
-      this.localTranscript().trim()
-    ) {
-      if (this.asrWinner) return;
-      this.reportRealtimeAsr('finish', 'timeout');
-      this.segmentedTimedOut = true;
-      this.asrWinner = 'realtime';
-      this.clearRealtimeDeadline();
-      this.clearFallbackTimer();
-      this.cancelFileAttempt();
-      this.transcriptEnded = true;
-      this.streamGeneration += 1;
-      void this.recording.seal(true);
-      stream.abort();
-      this.completeRealtimeTranscript();
-      return;
     }
     if (result !== 'finalized') {
       this.reportRealtimeAsr('finish', result === 'timeout' ? 'timeout' : 'error');
@@ -1915,11 +1909,12 @@ export class AudioChannel {
         : {}),
       source,
       quality,
-      coverage: this.knownAudioGap
-        ? 'partial'
-        : this.asrFinishedAt !== null
-          ? 'complete'
-          : 'unknown',
+      coverage:
+        this.knownAudioGap || this.segmentedTimedOut
+          ? 'partial'
+          : this.asrFinishedAt !== null
+            ? 'complete'
+            : 'unknown',
       ...(provider ? { provider } : {}),
       elapsedMs:
         this.stoppedAtMonotonic === null
@@ -1975,23 +1970,48 @@ export class AudioChannel {
   private armRealtimeDeadline(): void {
     if (this.realtimeDeadlineTimer || this.closed || this.asrWinner) return;
     const durationMs = (this.recording.samples * 1_000) / AUDIO_FORMAT.sampleRateHz;
-    const budgetMs = this.canRecoverFile
-      ? speechRealtimeDeadlineMs(durationMs)
-      : (this.connectionsReady ? 0 : SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS) +
-        SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS;
+    const budgetMs = speechRealtimeDeadlineMs(durationMs);
     this.realtimeDeadlineTimer = setTimeout(
       () => {
         this.realtimeDeadlineTimer = null;
         if (this.closed || this.asrWinner || this.transcriptEnded) return;
         this.reportRealtimeAsr(this.realtimeAsrStep, 'timeout');
         this.finishAsrDiagnostic('timeout');
-        if (this.canRecoverFile) {
-          this.fileTrigger = 'deadline';
-          this.useFileOnly();
-        } else this.truncate('speech_finish_failed');
+        this.cancelFileAttempt();
+        if (!this.useRemainingText()) this.finishFileFailure();
       },
       Math.max(0, budgetMs - (performance.now() - this.stoppedAtMonotonic!)),
     );
+  }
+
+  /** A partial candidate can only be used after complete paths have been exhausted. */
+  private useRemainingText(): boolean {
+    if (
+      this.closed ||
+      !this.recording.confirmed ||
+      !this.capture.sealed ||
+      !this.stopRequested ||
+      this.asrWinner ||
+      !this.ticket ||
+      this.ticket.config.mode === 'command' ||
+      !this.localTranscript().trim()
+    )
+      return false;
+    this.asrWinner = 'realtime';
+    this.segmentedTimedOut = true;
+    this.knownAudioGap = false;
+    this.clearRealtimeDeadline();
+    this.clearFallbackTimer();
+    this.clearReconnectDeadline();
+    this.clearReconnectTimer();
+    this.transcriptEnded = true;
+    this.streamGeneration++;
+    this.speechStream?.abort();
+    this.speechStream = null;
+    this.markAsrFinished();
+    if (this.channelReady && this.ticket.config.flow) this.sendStop();
+    else this.publishLocalRaw();
+    return true;
   }
 
   private clearRealtimeDeadline(): void {

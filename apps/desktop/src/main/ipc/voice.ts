@@ -85,6 +85,11 @@ export function registerVoiceHandlers(handle: RegisterInvokeHandler): void {
     if (!windowManager.isAudio(event.sender)) return null;
     return voiceRunController.prepareFileRecovery(z.guid().parse(id));
   });
+  handle(
+    'voice:file-retry',
+    (event, id: unknown) =>
+      windowManager.isAudio(event.sender) && voiceRunController.retryFile(z.guid().parse(id)),
+  );
   handle('voice:file-recover', (event, id: unknown) => {
     if (!windowManager.isAudio(event.sender)) return null;
     return voiceRunController.recoverFile(z.guid().parse(id));

@@ -2,7 +2,7 @@ import { SpeechError } from '@deepflywheel/speech/client';
 import { CLIENT_ASR_DIAGNOSTICS_SCHEMA } from '@pressay/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { ApiError, NoResponseError } from './api-error';
+import { ApiError, FileRequestError, NoResponseError } from './api-error';
 import {
   VoiceAsrDiagnostics,
   fileAsrFailureResult,
@@ -156,6 +156,11 @@ describe('失败原因映射（与桌面端一致）', () => {
     expect(fileAsrFailureResult(new Error('mobile.recording.unavailable'), 'prepare', 10)).toBe(
       'recording_invalid',
     );
+    for (const cause of ['timeout', 'rejected'] as const) {
+      const error = new FileRequestError(cause);
+      expect(fileAsrFailureResult(error, 'request', 1)).toBe(cause);
+      expect(fileAsrFailureResult(error, 'grant', 1)).toBe('error');
+    }
     expect(fileAsrFailureResult(new Error('upload'), 'request', 10)).toBe('error');
   });
 });

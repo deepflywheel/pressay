@@ -262,7 +262,7 @@ describe('移动端录音与语音任务', () => {
     const bridge = read('ios/PressayMobile/PressayMobileRuntimeBridge.m');
 
     expect(voiceFlow).toContain('SPEECH_FLOW_REFINE_TIMEOUT_MS');
-    expect(voiceFlow).toContain('SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS');
+    expect(voiceFlow).toContain('SPEECH_FALLBACK.automaticAsrMs');
     expect(voiceFlow).toContain('await stream.finish(');
     expect(voiceFlow).toContain("type: 'stop'");
     expect(voiceFlow).not.toContain('transcript_end');

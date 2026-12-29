@@ -58,12 +58,8 @@ export class ProviderCooldown {
 }
 
 /** How long after stop a connected realtime run waits before the file transcription starts racing it. */
-export function speechFallbackDelayMs(durationMs: number): number {
-  return (
-    SPEECH_FALLBACK.baseDelayMs +
-    Math.ceil(Math.max(0, durationMs) / SPEECH_FALLBACK.durationStepMs) *
-      SPEECH_FALLBACK.delayStepMs
-  );
+export function speechFallbackDelayMs(_durationMs: number): number {
+  return SPEECH_FALLBACK.baseDelayMs;
 }
 
 // MARK: Recording duration (docs: product/foundations/recording.md "时长契约")

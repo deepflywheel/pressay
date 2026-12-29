@@ -37,6 +37,7 @@ class PressayFileRecovery(private val context: Context) {
     current: () -> Boolean,
     deferComplete: Boolean = false,
     grantRetryUntilUptimeMs: Long? = null,
+    manual: Boolean = false,
     onStep: (PressayAsrDiagnostics.FileStep) -> Unit = {}
   ): JSONObject {
     fun step(next: PressayAsrDiagnostics.FileStep) = runCatching { onStep(next) }
@@ -67,7 +68,7 @@ class PressayFileRecovery(private val context: Context) {
     if (manifest.optString("state") !in setOf("sealed", "recovered") || manifest.optBoolean("cancelled")) {
       throw RecordingFailure(empty = false)
     }
-    val requestId = manifest.optString("attemptRequestId", id)
+    val requestId = if (manual) UUID.randomUUID().toString() else manifest.optString("attemptRequestId", id)
     if (!manifest.has("recoveredText") && !manifest.optBoolean("noSpeech")) {
       if (manifest.optLong("sampleCount") <= 0) throw RecordingFailure(empty = true)
       val digest = recordings.transcriptionBytes(id)?.let { PressayRecordingStore.digest(it) }
@@ -102,7 +103,7 @@ class PressayFileRecovery(private val context: Context) {
       step(PressayAsrDiagnostics.FileStep.REQUEST)
       val hints = PressayWirePayloads.effectiveSpokenLanguages(store.preferences(auth.ownerId).optJSONArray("spokenLanguages") ?: JSONArray())
       val text = try {
-        uploader.transcribe(id, response.getJSONObject("grant"), response.optJSONArray("terms") ?: JSONArray(), hints, auth.accessToken!!, current)
+        uploader.transcribe(id, response.getJSONObject("grant"), response.optJSONArray("terms") ?: JSONArray(), hints, auth.accessToken!!, current, manual)
       } catch (error: PressayFileUpload.FileUploadFailure) {
         if (error.outcome == "rejected") request("speech/files/complete", PressayWirePayloads.completeSpeechFile(requestId, "failed", manifest.getString("mode"), (manifest.getLong("sampleCount") + 15) / 16))
         throw error

@@ -777,6 +777,34 @@ describe('0.4 产品与商业闭环', () => {
     ]);
   });
 
+  it('counts a real timeout but not either healthy race winner', () => {
+    const signal = {
+      name: 'run_editable_inserted',
+      fileAsrEnabled: true,
+      speechTrace: [
+        { kind: 'file_prepare', startMs: 1000, durationMs: 1, stage: 'done', trigger: 'race' },
+      ],
+    } as const;
+    countRealtimeAsrFailure({
+      ...signal,
+      realtimeAsrResult: 'succeeded',
+      fileAsrResult: 'cancelled',
+    });
+    countRealtimeAsrFailure({
+      ...signal,
+      realtimeAsrResult: 'superseded',
+      fileAsrResult: 'succeeded',
+    });
+    expect(metrics.counts()).toEqual([]);
+    countRealtimeAsrFailure({
+      ...signal,
+      realtimeAsrResult: 'timeout',
+      fileAsrResult: 'succeeded',
+      asrFinishResult: 'timeout',
+    });
+    expect(metrics.counts()).toEqual([['RealtimeAsrFailed', { Outcome: 'recovered' }]]);
+  });
+
   it('stores delivered quota fallback without a realtime alarm and keeps ambiguous grant rejections visible', async () => {
     const instance = app();
     const event = {

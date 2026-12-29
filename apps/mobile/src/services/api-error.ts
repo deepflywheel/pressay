@@ -7,6 +7,12 @@ import {
 
 import { localeTag, localized, type Localizable, type LocalizedText } from '../ui/i18n-core';
 
+export class FileRequestError extends Error {
+  constructor(readonly result: 'timeout' | 'rejected') {
+    super('mobile.recording.unavailable');
+  }
+}
+
 /**
  * Structured representation of API errors.
  *

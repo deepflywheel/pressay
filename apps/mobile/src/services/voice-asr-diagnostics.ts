@@ -5,7 +5,7 @@ import {
   type ClientAsrDiagnostics,
 } from '@pressay/contracts';
 
-import { ApiError, NoResponseError } from './api-error';
+import { ApiError, FileRequestError, NoResponseError } from './api-error';
 
 export type RealtimeAsrStep = NonNullable<ClientAsrDiagnostics['realtimeAsrFailureStep']>;
 export type RealtimeAsrResult = NonNullable<ClientAsrDiagnostics['realtimeAsrResult']>;
@@ -55,6 +55,7 @@ export function fileAsrFailureResult(
   recordedSamples: number,
 ): FileAsrResult {
   if (error instanceof NoResponseError) return error.timedOut ? 'timeout' : 'unavailable';
+  if (step === 'request' && error instanceof FileRequestError) return error.result;
   if (error instanceof ApiError)
     return error.action === 'wait_quota' || error.status === 403 || error.status === 429
       ? 'rejected'

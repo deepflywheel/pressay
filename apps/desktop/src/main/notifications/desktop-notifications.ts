@@ -84,6 +84,13 @@ export class DesktopNotifications extends EventEmitter {
   private quotaCapabilityBlocked = false;
   private finishingAnnounced = false;
   private truncationReason: VoiceForcedStopReason | null = null;
+  private translationRisk = false;
+
+  notePartialDelivery(translation: boolean): void {
+    this.speechGap = true;
+    this.translationRisk = translation;
+  }
+
   private speechGap = false;
   private get deliveryMayBeIncomplete(): boolean {
     return this.truncationReason !== null || this.speechGap;
@@ -121,6 +128,7 @@ export class DesktopNotifications extends EventEmitter {
   dismissByUser(id: AlertId, instanceId: string): void {
     const current = this.selectedEntry();
     if (current?.id !== id || current.instanceId !== instanceId) return;
+    if (id === ALERT_IDS.retrySpeech) this.speechAction?.(false);
     if (id === ALERT_IDS.updateReady) {
       this.updateReminderDismissed = true;
       updateService.emit('reminder-dismissed');
@@ -181,6 +189,7 @@ export class DesktopNotifications extends EventEmitter {
     this.speechFallbackAnnounced = false;
     this.truncationReason = null;
     this.speechGap = false;
+    this.translationRisk = false;
     const { changed, dismissed } = this.scheduler.clearRunScoped();
     for (const id of dismissed) this.userDismissed.delete(id);
     if (changed) this.broadcast();
@@ -719,7 +728,9 @@ export class DesktopNotifications extends EventEmitter {
         key: this.deliveryMayBeIncomplete
           ? rawRecovery
             ? 'alert.raw_truncated_inserted_body'
-            : 'alert.truncated_inserted_body'
+            : this.translationRisk
+              ? 'alert.translation_check'
+              : 'alert.truncated_inserted_body'
           : 'alert.raw_delivered_body',
       },
     });
@@ -727,6 +738,26 @@ export class DesktopNotifications extends EventEmitter {
 
   showRawDelivered(): void {
     this.showInsertedDelivery(true);
+  }
+
+  private speechAction?: (retry: boolean) => void;
+
+  showSpeechRetry(running: boolean, transient: boolean, action: (retry: boolean) => void): void {
+    this.clearProgressNotices();
+    this.clearSpeechRetry();
+    this.speechAction = action;
+    this.post(ALERT_IDS.retrySpeech, {
+      title: { key: running ? 'alert.retrying_speech' : 'alert.failure_unavailable_title' },
+      ...(!running && transient ? { description: { key: 'alert.discard_speech' as const } } : {}),
+      action: running
+        ? { labelKey: 'action.cancel_speech', action: 'cancel-speech' }
+        : { labelKey: 'action.retry_speech', action: 'retry-speech' },
+    });
+  }
+
+  clearSpeechRetry(): void {
+    this.speechAction = undefined;
+    this.dismiss(ALERT_IDS.retrySpeech);
   }
 
   showRunFailed(messageKey: MessageKey, retryable: boolean, recordingId?: string): void {
@@ -1003,6 +1034,10 @@ export class DesktopNotifications extends EventEmitter {
           setTimeout(() => {
             if (this.scheduler.removeInstance(instanceId)) this.broadcast();
           }, NOTICE_COPIED_DWELL_MS);
+          return;
+        case 'retry-speech':
+        case 'cancel-speech':
+          this.speechAction?.(binding.action === 'retry-speech');
           return;
         case 'view-recording':
           if (!recordingStore.canRecover(binding.payload.recordingId)) {

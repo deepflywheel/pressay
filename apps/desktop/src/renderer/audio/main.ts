@@ -94,6 +94,7 @@ function prepareChannel(request: VoicePrepareRequest): Promise<AudioChannel | nu
       onRecordingFrame: (sequence, frame) => api.voice.appendRecording(runId, sequence, frame),
       onRecordingSeal: (complete, frames, samples) =>
         api.voice.sealRecording(runId, complete, frames, samples),
+      onFileRetry: () => api.voice.retryFile(runId),
       onFileRecovery: () => api.voice.recoverFile(runId),
       onFileRecoverySelected: () => api.voice.prepareFileRecovery(runId),
       onFileRecoveryCancelled: () => {

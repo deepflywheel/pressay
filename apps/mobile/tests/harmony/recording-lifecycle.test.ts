@@ -399,7 +399,7 @@ it.each([
 });
 
 it.each(['空终稿', '错误静音', '文件超时', '文件拒绝'])(
-  '鸿蒙分段任务只剩临时尾部时收到%s，仅在已通过实时完整性检查时交付',
+  '鸿蒙分段任务只剩临时尾部时收到%s，交付并区分是否需要核对',
   async (kind) => {
     const { session, callbacks } = await activeVoice();
     Object.assign(session, {
@@ -420,14 +420,13 @@ it.each(['空终稿', '错误静音', '文件超时', '文件拒绝'])(
           : { type: 'error', reason: 'no_speech_detected' },
       );
     }
-    if (kind.startsWith('文件')) {
-      expect(callbacks.onFailed).toHaveBeenCalledOnce();
-      expect(callbacks.onDone).not.toHaveBeenCalled();
-    } else {
-      expect(callbacks.onDone).toHaveBeenCalledWith(
-        expect.objectContaining({ text: '尾部', quality: 'raw_recovery' }),
-      );
-    }
+    expect(callbacks.onDone).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: '尾部',
+        quality: 'raw_recovery',
+        partialAsr: kind.startsWith('文件'),
+      }),
+    );
   },
 );
 
@@ -514,3 +513,23 @@ it('requires the original digest and an exact final Ogg end page even after reco
   setRetention('none');
   expect(read).toThrow();
 });
+
+it.each(['timeout', 'error', 'rejected'] as const)(
+  '鸿蒙文件请求 %s 且实时已断开时立即检查原地重试资格',
+  async (failure) => {
+    const { session, callbacks } = await activeVoice();
+    const attempt = { cancelled: false, session: null };
+    const offerRetry = vi.fn(() => true);
+    Object.assign(session, {
+      fileAttempt: attempt,
+      realtimeDropped: true,
+      stopped: true,
+      offerRetry,
+    });
+    session.diagnostics.beginFile();
+    session.diagnostics.reportFile('request');
+    session.endFileAttempt(attempt, null, failure);
+    expect(offerRetry).toHaveBeenCalledOnce();
+    expect(callbacks.onFailed).not.toHaveBeenCalled();
+  },
+);

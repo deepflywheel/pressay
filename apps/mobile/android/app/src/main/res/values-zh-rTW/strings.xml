@@ -67,4 +67,12 @@
     <string name="learn_all">全部復原</string>
     <string name="learn_done">已復原詞典變更</string>
     <string name="learn_failed">未能復原，請到詞典查看</string>
+    <string name="check_translation">原文可能未辨識完整，請核對譯文。</string>
+    <string name="check_raw">未能完成整理，內容可能不完整，請核對。</string>
+    <string name="check_dictation">部分內容可能未辨識完整，請核對。</string>
+    <string name="asr_failed">辨識失敗</string>
+    <string name="asr_temporary">辨識失敗，離開後將捨棄錄音</string>
+    <string name="asr_retry">重試</string>
+    <string name="asr_running">正在重新辨識……</string>
+    <string name="asr_cancel">取消</string>
 </resources>

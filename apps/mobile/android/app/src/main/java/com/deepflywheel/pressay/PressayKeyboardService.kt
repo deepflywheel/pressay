@@ -87,6 +87,7 @@ class PressayKeyboardService :
   private var endingLockedTap = false
   private var pressStartedAt = 0L
   private var voiceTargetPackage: String? = null
+  private var purchaseRun: String? = null
   private var voiceDetachedFromUi = false
 
   /**
@@ -406,6 +407,7 @@ class PressayKeyboardService :
     voiceLocked = false
     endingLockedTap = false
     voiceTargetPackage = null
+    purchaseRun = null
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
     commandHost = -1L
@@ -887,6 +889,7 @@ class PressayKeyboardService :
     dropNotice(NoticeKind.QUOTA)
     dropNotice(NoticeKind.QUOTA_BACKUP)
     runPressedAt = java.time.Instant.now().toString()
+    purchaseRun = null
     runId = UUID.randomUUID().toString()
     runHistoryAuth = auth
     runOwnerId = auth.ownerId
@@ -1021,6 +1024,25 @@ class PressayKeyboardService :
     publishModel()
   }
 
+  override fun onRetryReady(id: String, temporary: Boolean) {
+    if (runId != id) return
+    val client = voiceClient ?: return
+    fun valid() = keyboardVisible && !secureInput && !voiceDetachedFromUi && runOwnerId == store.ownerId() &&
+      commandHost == hostSessionGeneration && (voiceRunMode != PressayRunMode.COMMAND ||
+        (commandCursor >= 0 && commandCursor == hostSelectionStart && frozenSelection == readSelectionOnce() &&
+         writingContext.isNotEmpty() && writingContext == readWritingContext()))
+    if (!valid()) { abortActiveRun(); return }
+    dropNotice(NoticeKind.QUOTA_BACKUP)
+    showNotice(NoticeKind.QUOTA_BACKUP, tr(if (temporary) R.string.asr_temporary else R.string.asr_failed), tr(R.string.asr_retry), null, "warning") {
+      if (voiceClient === client && client.retryReady) {
+        if (!valid()) { abortActiveRun(); return@showNotice }
+        dropNotice(NoticeKind.QUOTA_BACKUP)
+        showNotice(NoticeKind.QUOTA_BACKUP, tr(R.string.asr_running), tr(R.string.asr_cancel), null) { abortActiveRun() }
+        client.retryFile()
+      }
+    }
+  }
+
   override fun onSpeechFallback(quota: Boolean) {
     if (!voiceConfirmed || secureInput || !keyboardVisible || store.ownerId() != runOwnerId) return
     val slow = tr(R.string.quota_backup_slow)
@@ -1041,6 +1063,7 @@ class PressayKeyboardService :
       .setPackage(packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
       startActivity(intent)
+      if (runActive()) purchaseRun = runId
     } catch (_: Exception) {
       openMainApp()
     }
@@ -1180,7 +1203,14 @@ class PressayKeyboardService :
       resetVoice(tr(R.string.status_inserted))
       // The interrupted session will be recorded as usual, and the receipt description will be spoken out here.
       // The text has been written in, not a failure. The same position shows a warning receipt.
-      if (outcome.microphoneTruncated && surfaceVisible) {
+      if (outcome.partialAsr && surfaceVisible) {
+        val label = when {
+          outcome.quality == "raw_recovery" -> R.string.check_raw
+          mode == PressayRunMode.TRANSLATION -> R.string.check_translation
+          else -> R.string.check_dictation
+        }
+        showNotice(NoticeKind.TRUNCATED, tr(label), null, PressaySpeechFallback.REVIEW_NOTICE_MS)
+      } else if (outcome.microphoneTruncated && surfaceVisible) {
         showNotice(NoticeKind.TRUNCATED, tr(R.string.status_microphone_truncated), null, FAILURE_NOTICE_MS)
       }
       return
@@ -2040,6 +2070,7 @@ class PressayKeyboardService :
    * The candidate constant for the capsule is oral, without reading the electoral district; hold down to cross the threshold to enter the translation target selection.
    */
   override fun voicePressIn(timestampMs: Long) {
+    if (voiceClient?.retryReady == true) abortActiveRun()
     // The candidates for the "Help me write" button are still selected: the second finger touches the capsule without changing the T_press.
     if (commandCandidate()) return
     pressStartedAt = touchClock(timestampMs)
@@ -2098,6 +2129,7 @@ class PressayKeyboardService :
    * The "run" phase does nothing during execution—stopping still results in a point capsule.
    */
   override fun commandPressIn(timestampMs: Long) {
+    if (voiceClient?.retryReady == true) abortActiveRun()
     if (recording || editApplying || activationPending) return
     pressStartedAt = touchClock(timestampMs)
     beginCandidate(PressayRunMode.COMMAND)
@@ -2219,15 +2251,18 @@ class PressayKeyboardService :
     // First, remove the old host receipt, then establish a new generation. The old asynchronous callback will silently fail due to asynchronous generation.
     // A transition to a secure editor discards the preceding field's observation without learning.
     // restartInput can refresh the same visible editor after a text update.
+    val refresh = restarting && keyboardVisible && !secureInput && !isSecureInput(attribute) &&
+      attribute != null && attribute.packageName == voiceTargetPackage && runActive()
+    if (runActive() && (purchaseRun == null || runId != purchaseRun) && !refresh) abortActiveRun()
     val continuing = selectedKeyboardId.takeIf { restarting && keyboardVisible && !secureInput }
     secureInput = isSecureInput(attribute)
     endDictionaryObservation()
-    clearNotices()
+    if (!refresh) clearNotices()
     // A new host session (another field or app, or the keyboard shown again): the latest dictation is not undoable here.
     dictationUndo.clear()
     hostSelectionStart = attribute?.initialSelStart?.takeIf { it >= 0 }?.let { minOf(it, attribute.initialSelEnd) } ?: -1
     hostSelectionEnd = attribute?.initialSelEnd?.takeIf { it >= 0 }?.let { maxOf(it, attribute.initialSelStart) } ?: -1
-    hostSessionGeneration += 1
+    if (!refresh) hostSessionGeneration += 1
     keyboardVisible = true
     val currentPackage = attribute?.packageName ?: ""
     hostIsSelf = currentPackage == packageName
@@ -2283,7 +2318,7 @@ class PressayKeyboardService :
     reflectVersionPolicy()
     markKeyboardSeen()
     // The run that was paused during the collection period is reattached when the keyboard reappears: the paused state is listened to, and the current input field is written at the end state.
-    if (recording && voiceConfirmed && voiceDetachedFromUi) voiceDetachedFromUi = false
+    if (recording && voiceConfirmed && voiceDetachedFromUi && runId != purchaseRun) voiceDetachedFromUi = false
     if (recording && voiceTargetPackage != null && voiceTargetPackage != currentPackage) {
       if (voiceLocked) {
         // Decoupling of run from the host: Switch the host to end the recording, and the model released below allows the capsule to continue listening in place.
@@ -2312,16 +2347,13 @@ class PressayKeyboardService :
     endDictionaryObservation()
     keyboardVisible = false
     clearNotices()
-    // Keyboard retracts but the confirmed oral narration is not completed: Microphone foreground service protection continues recording.
-    // The keyboard is displayed in the original state when it reappears; the old InputConnection is not written to the final state. When the keyboard is not present, it is dropped from the history and a receipt is generated according to the delivery rules.
-    if (recording && voiceConfirmed) {
+    if (runActive() && purchaseRun != null && runId == purchaseRun) {
       voiceDetachedFromUi = true
-    } else if (recording) {
+    } else if (runActive()) {
+      abortActiveRun()
+    } else if (recording || pendingCapture != null) {
       cancelPreparedRecording()
-    } // Only pause the preheated scrolling updates during idle time, retaining unexpired tickets for reuse next time; discard the screen immediately after turning off.
-    else if (!editApplying) {
-      voiceClient?.pauseWarm()
-    }
+    } else voiceClient?.pauseWarm()
     super.onFinishInputView(finishingInput)
   }
 
@@ -2337,10 +2369,8 @@ class PressayKeyboardService :
     clearNotices()
     unregisterScreenOffReceiver()
     destroyed = true
-    // User has terminated the Pressay input method: Confirmed oral input will be stopped normally, and the results will be archived according to delivery rules and returned with a receipt.
-    if (recording && voiceConfirmed && !editApplying) {
-      voiceDetachedFromUi = true
-      voiceClient?.stop()
+    if (runActive() && (purchaseRun == null || runId != purchaseRun)) {
+      abortActiveRun()
     } else if (!voiceConfirmed && !voiceDetachedFromUi) {
       voiceClient?.cancel()
       runContext = null
