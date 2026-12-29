@@ -517,6 +517,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var noticeOwner: String?
   private var noticeDismissWorkItem: DispatchWorkItem?
 
+  private var coveredLearning: Int?
+
+  func surfaceNoticeVisibility(_ identifier: Int, visible: Bool) {
+    guard notice?.id == identifier, notice?.kind == .learning else { return }
+    coveredLearning = visible ? nil : identifier
+    commitNotice()
+  }
+
   private func commitNotice() {
     noticeDismissWorkItem?.cancel()
     noticeDismissWorkItem = nil
@@ -526,7 +534,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       noticeOwner = ownerId()
     }
     noticeScheduler.advance(now)
-    if let entry = noticeScheduler.current, let remaining = entry.remainingMs {
+    let covered = coveredLearning != nil && notice?.id == coveredLearning
+    noticeScheduler.setVisible(!covered, now: now)
+    if !covered, let entry = noticeScheduler.current, let remaining = entry.remainingMs {
       let work = DispatchWorkItem { [weak self] in self?.commitNotice() }
       noticeDismissWorkItem = work
       DispatchQueue.main.asyncAfter(deadline: .now() + remaining / 1000, execute: work)
@@ -535,6 +545,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   private func clearNotices() {
+    coveredLearning = nil
     noticeDismissWorkItem?.cancel()
     noticeDismissWorkItem = nil
     noticeScheduler.clear(now: PressayNotificationScheduler<Notice>.now)

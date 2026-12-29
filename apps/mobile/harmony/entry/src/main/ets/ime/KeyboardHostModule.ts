@@ -78,6 +78,9 @@ export class KeyboardHostModule extends TurboModule {
   dismissVersionNotice(id: number): void {
     keyboardBridge.actions?.dismissVersionNotice(id);
   }
+  noticeVisibility(id: number, visible: boolean): void {
+    keyboardBridge.actions?.noticeVisibility(id, visible);
+  }
   noticeAction(id: number): void {
     keyboardBridge.actions?.noticeAction(id);
   }

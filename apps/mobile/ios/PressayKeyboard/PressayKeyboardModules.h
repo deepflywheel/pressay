@@ -42,6 +42,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// Undo / redo key on the voice face: the latest dictation's text only (PressayDictationUndo).
 - (void)surfaceUndoDictation;
 - (void)surfaceRedoDictation;
+- (void)surfaceNoticeVisibility:(NSInteger)identifier visible:(BOOL)visible NS_SWIFT_NAME(surfaceNoticeVisibility(_:visible:));
 - (void)surfaceNoticeAction:(NSInteger)identifier;
 - (void)surfaceHaptic;
 - (void)surfaceSetGlobeFrame:(CGRect)frame;

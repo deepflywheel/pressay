@@ -445,6 +445,10 @@ describe('HarmonyOS manual clipboard fallback', () => {
       const perform = vi.fn();
       controller.showNotice('Pressay', 'info', 'learning', { label: 'Undo', perform });
       const id = controller.notice.id;
+      controller.noticeVisibility(id, false);
+      vi.advanceTimersByTime(6500);
+      expect(controller.notice.id).toBe(id);
+      controller.noticeVisibility(id, true);
       vi.advanceTimersByTime(2000);
       controller.showNotice('Copy', 'info', 'delivery');
       controller.noticeAction(id);

@@ -1331,7 +1331,8 @@ export class ImeController implements KeyboardActions {
         return;
       }
     } else if (this.notice?.kind === 'learning') {
-      this.notice.remaining = Math.max(1, this.learningUntil - Date.now());
+      if (this.noticeTimer !== null)
+        this.notice.remaining = Math.max(1, this.learningUntil - Date.now());
       this.waitingLearning.unshift(this.notice);
       this.notice = null;
       if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
@@ -1941,6 +1942,16 @@ export class ImeController implements KeyboardActions {
     this.versionNotice = null;
     this.notice = null;
     this.publishModel();
+  }
+
+  noticeVisibility(id: number, visible: boolean): void {
+    const current = this.notice;
+    if (current?.id !== id || current.kind !== 'learning') return;
+    if (!visible && this.noticeTimer !== null) {
+      clearTimeout(this.noticeTimer);
+      this.noticeTimer = null;
+      current.remaining = Math.max(1, this.learningUntil - Date.now());
+    } else if (visible && this.noticeTimer === null) this.armNoticeTimer(id);
   }
 
   noticeAction(id: number): void {

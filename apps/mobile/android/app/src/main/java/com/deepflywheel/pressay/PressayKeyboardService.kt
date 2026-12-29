@@ -1621,6 +1621,14 @@ class PressayKeyboardService :
   /** Has the voice prompt been viewed for the first time? */
   private var voiceKeyHintSeen = true
 
+  private var coveredLearning: Int? = null
+
+  override fun noticeVisibility(id: Int, visible: Boolean) {
+    if (notice?.id != id || notice?.kind != NoticeKind.LEARNING) return
+    coveredLearning = if (visible) null else id
+    commitNotice()
+  }
+
   private fun commitNotice() {
     noticeDismiss?.let(activationHandler::removeCallbacks)
     noticeDismiss = null
@@ -1628,8 +1636,11 @@ class PressayKeyboardService :
       noticeScheduler.clear(SystemClock.uptimeMillis())
       noticeOwner = store.ownerId()
     }
-    noticeScheduler.advance(SystemClock.uptimeMillis())
-    noticeScheduler.current?.remainingMs?.let { remaining ->
+    val now = SystemClock.uptimeMillis()
+    noticeScheduler.advance(now)
+    val covered = coveredLearning != null && notice?.id == coveredLearning
+    noticeScheduler.setVisible(!covered, now)
+    if (!covered) noticeScheduler.current?.remainingMs?.let { remaining ->
       val dismiss = Runnable { commitNotice() }
       noticeDismiss = dismiss
       activationHandler.postDelayed(dismiss, remaining)
@@ -1638,6 +1649,7 @@ class PressayKeyboardService :
   }
 
   private fun clearNotices() {
+    coveredLearning = null
     noticeDismiss?.let(activationHandler::removeCallbacks)
     noticeDismiss = null
     noticeScheduler.clear(SystemClock.uptimeMillis())

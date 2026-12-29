@@ -216,6 +216,7 @@ function fakeHost(log: string[]): KeyboardHost {
     abortRun: record('abort'),
     undoDictation: record('undo'),
     redoDictation: record('redo'),
+    noticeVisibility: vi.fn(),
     noticeAction: record('notice'),
     haptic: record('haptic'),
     setGlobeFrame: record('globe'),

@@ -56,6 +56,7 @@ export interface KeyboardHost {
   redoDictation(): void;
   /** Actions on the read hint; `id` is discarded directly if it does not match the hint ID in the model. */
   dismissVersionNotice?(id: number): void;
+  noticeVisibility(id: number, visible: boolean): void;
   noticeAction(id: number): void;
   /** One request per key or candidate tap. Native code checks the device setting and access. */
   haptic(): void;

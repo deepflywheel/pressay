@@ -204,6 +204,11 @@ export function KeyboardApp({
   const coach = model.face === 'voice' && !coachDismissed ? model.coach : null;
   // The native scheduler owns notice lifetime. Keep current choices reachable while selecting.
   const notice = choosing || composing ? null : model.notice;
+  const noticeId = model.notice?.id;
+  const noticeVisible = notice !== null;
+  useEffect(() => {
+    if (noticeId !== undefined) host.noticeVisibility(noticeId, noticeVisible);
+  }, [host, noticeId, noticeVisible]);
   const expanded = panelOpen && composing;
   const showHeader = !notice && !choosing && !expanded;
   const showGlobe =

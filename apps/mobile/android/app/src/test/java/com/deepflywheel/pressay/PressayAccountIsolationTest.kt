@@ -161,6 +161,7 @@ class PressayAccountIsolationTest {
     // Reading hint: Carry limit and historical drop point (the text "Write here" is within the action): Removed with the host session, not retained across accounts.
     "noticeScheduler" to "clearNotices",
     "noticeOwner" to "clearNotices",
+    "coveredLearning" to "clearNotices",
     "noticeDismiss" to "clearNotices"
   )
 
