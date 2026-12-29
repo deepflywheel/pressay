@@ -2729,3 +2729,41 @@ it.each(['尾部未决', '前段提前稳定', '分段截止空尾'] as const)(
     await run.cancel();
   },
 );
+
+it('offers retry before the deadline when realtime fails at finish and the file request fails', async () => {
+  const recording = recordingForRun();
+  const snapshots: VoiceRunSnapshot[] = [];
+  vi.mocked(recording.recover).mockImplementationOnce(async (_, onStep) => {
+    onStep?.('request');
+    await new Promise((resolve) => setTimeout(resolve, 3022));
+    throw new Error('mobile.recording.unavailable');
+  });
+  const run = makeRun((snapshot) => snapshots.push(snapshot), false, undefined, {
+    recording,
+    fileRecoveryEnabled: true,
+    inPlaceRetry: true,
+  });
+  const outcome = expect(run.result).rejects.toThrow();
+  await run.start();
+  await readySocket();
+  mocks.audioListener?.({ base64: FRAME });
+  vi.mocked(mocks.streams[0]!.finish).mockResolvedValueOnce('timeout');
+  vi.useFakeTimers();
+  try {
+    await run.stop();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(snapshots.at(-1)?.speechFallback).toBe(true);
+    await vi.advanceTimersByTimeAsync(1022);
+    expect(snapshots.at(-1)?.retryState).toBe('ready');
+    expect(snapshots.at(-1)?.speechFallback).toBeFalsy();
+    expect(recording.recover).toHaveBeenCalledOnce();
+    await run.cancel();
+    await outcome;
+    expect(run.asrDiagnostics).toMatchObject({
+      fileAsrResult: 'error',
+      fileAsrFailureStep: 'request',
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});

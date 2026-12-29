@@ -2,7 +2,7 @@
  * File transcription of a local recording (Android `PressayFileUpload.transcribe`), shared by the main app's
  * recordings module and the input method: multipart POST of `recording.ogg` straight to the provider with the
  * one-time grant from POST /v1/speech/files/grant. Rejects with an Error whose code (and message) is
- * file_rejected for the provider's clear refusals, file_unknown for anything else.
+ * file_rejected for the provider's clear refusals, file_timeout for transport timeouts and file_unknown otherwise.
  */
 import fs from '@ohos.file.fs';
 import { rcp } from '@kit.RemoteCommunicationKit';
@@ -89,6 +89,7 @@ export async function transcribeRecordingFile(
     return body.text;
   } catch (error) {
     const code = (error as { code?: unknown })?.code;
+    if (code === 2300028) throw fileFailure('file_timeout');
     if (code === 'file_rejected' || code === 'file_unknown' || code === 'recording_unavailable')
       throw error;
     throw fileFailure('file_unknown');

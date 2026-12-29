@@ -2,7 +2,7 @@ import { resolveSpokenLanguages, type CompleteSpeechFileBody } from '@pressay/co
 import type { RecordingManifest } from '@pressay/local-storage';
 import { FileTranscriptionError, mobileRecordings } from '../native/mobile-runtime';
 import { completeSpeechFile, grantSpeechFile } from './api-client';
-import { ApiError } from './api-error';
+import { ApiError, FileRequestError } from './api-error';
 import { makeUuid } from './uuid';
 
 export interface RecordingRecoveryOptions {
@@ -165,6 +165,9 @@ async function recover(
     check();
     if (error instanceof FileTranscriptionError && error.outcome === 'rejected')
       await completeSpeechFile(options.token, completion(manifest, requestId, 'failed'));
+    // Preserve only the classified outcome. Never forward the native payload or infer billing from a timeout.
+    if (error instanceof FileTranscriptionError && error.outcome !== 'unknown')
+      throw new FileRequestError(error.outcome);
     throw unavailable();
   }
   check();

@@ -335,11 +335,12 @@ function recordingNative(): RecordingNativeModule {
 }
 /** Native upload failure is separate from HTTP API error actions; only a clear refusal can result in a failed outcome. */
 export class FileTranscriptionError extends Error {
-  constructor(readonly outcome: 'rejected' | 'unknown') {
+  constructor(readonly outcome: 'rejected' | 'timeout' | 'unknown') {
     super('File transcription unavailable');
   }
 }
-const NATIVE_FILE_OUTCOMES: Record<string, 'rejected' | 'unknown'> = {
+const NATIVE_FILE_OUTCOMES: Record<string, FileTranscriptionError['outcome']> = {
+  file_timeout: 'timeout',
   file_rejected: 'rejected',
   file_unknown: 'unknown',
 };

@@ -196,6 +196,19 @@ it('明确空白结果保留音频但不保存空原文，也不重新上传', a
   expect(mocks.upload).toHaveBeenCalledOnce();
   expect(mocks.remove).not.toHaveBeenCalled();
 });
+it.each(['timeout', 'rejected'] as const)(
+  'retains %s for diagnostics without guessing the upload outcome',
+  async (outcome) => {
+    mocks.upload.mockRejectedValueOnce(new FileTranscriptionError(outcome));
+    await expect(
+      recoverRecording(id, { token: 'token', current: () => true, hints: [] }),
+    ).rejects.toMatchObject({
+      message: 'mobile.recording.unavailable',
+      result: outcome,
+    });
+    expect(mocks.complete).toHaveBeenCalledTimes(outcome === 'rejected' ? 1 : 0);
+  },
+);
 it('供应商明确拒绝才结算失败；未知网络结果不假装失败', async () => {
   mocks.upload.mockRejectedValueOnce(new FileTranscriptionError('rejected'));
 

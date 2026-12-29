@@ -199,6 +199,7 @@ final class PressayRecordings: NSObject {
         let task = transport.dataTask(with: request) { data, response, error in
           self.lock.lock(); self.uploads.removeValue(forKey: id); self.lock.unlock()
           guard captured == self.binding() else { reject("recording_unavailable", "Recording owner unavailable", nil); return }
+          if (error as? URLError)?.code == .timedOut { reject("file_timeout", "File transcription timed out", nil); return }
           guard error == nil, let response = response as? HTTPURLResponse else { reject("file_unknown", "File transcription result unknown", nil); return }
           guard response.statusCode == 200 else {
             reject([400, 401, 403, 413, 415, 422, 429].contains(response.statusCode) ? "file_rejected" : "file_unknown", "File transcription unavailable", nil); return
