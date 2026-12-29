@@ -13,7 +13,7 @@ import {
   KEYBOARD_FILE_SCHEMA,
   MOBILE_DEVICE_FILE_SCHEMA,
 } from './files.js';
-import { DICTIONARY_LEARNED_LINE_SCHEMA } from './dictionary-log.js';
+import { DICTIONARY_LEARNED_LINE_SCHEMA, DICTIONARY_UNDO_LINE_SCHEMA } from './dictionary-log.js';
 import { HISTORY_ENTRY_SCHEMA, HISTORY_TOMBSTONE_SCHEMA } from './history.js';
 import { LOCAL_DIRECTORY, LOCAL_FILE } from './paths.js';
 import { RECORDING_FILE, RECORDING_MANIFEST_SCHEMA } from './recordings.js';
@@ -172,6 +172,7 @@ describe('本地存储 schema 与跨版本回归基线', () => {
   });
 
   it('键盘学词日志的学到行', () => {
+    expect(baseline.undoLearning).toEqual(schemaKeys(DICTIONARY_UNDO_LINE_SCHEMA));
     expect(baseline.learned).toEqual(schemaKeys(DICTIONARY_LEARNED_LINE_SCHEMA));
   });
 

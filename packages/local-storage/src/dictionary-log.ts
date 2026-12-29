@@ -55,7 +55,7 @@ export const DICTIONARY_USED_LINE_SCHEMA = z
   .passthrough();
 export type DictionaryUsedLine = z.infer<typeof DICTIONARY_USED_LINE_SCHEMA>;
 
-const undoSchema = z.object({
+export const DICTIONARY_UNDO_LINE_SCHEMA = z.object({
   op: z.literal('undo'),
   id: z.string().min(1).max(64),
   targets: z.array(z.string().min(1).max(64)).min(1).max(3),
@@ -63,7 +63,7 @@ const undoSchema = z.object({
 });
 
 export type DictionaryLogLine =
-  | { readonly kind: 'undo'; readonly line: z.infer<typeof undoSchema> }
+  | { readonly kind: 'undo'; readonly line: z.infer<typeof DICTIONARY_UNDO_LINE_SCHEMA> }
   | { readonly kind: 'learn'; readonly line: DictionaryLearnedLine }
   | { readonly kind: 'use'; readonly line: DictionaryUsedLine }
   /** Unreadable lines: Retained as is, written back as it was when the keyboard was compressed. */
@@ -90,7 +90,7 @@ export function parseDictionaryLog(text: string | null | undefined): DictionaryL
       lines.push({ kind: 'learn', line: learned.data });
       continue;
     }
-    const undo = undoSchema.safeParse(json);
+    const undo = DICTIONARY_UNDO_LINE_SCHEMA.safeParse(json);
     if (undo.success) {
       lines.push({ kind: 'undo', line: undo.data });
       continue;
