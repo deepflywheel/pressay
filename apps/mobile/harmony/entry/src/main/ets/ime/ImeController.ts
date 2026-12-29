@@ -442,6 +442,7 @@ interface Notice {
 type HistoryStatus = 'inserted' | 'copied' | 'closed' | 'failed';
 
 interface HistoryRow {
+  diagnostics?: ClientAsrDiagnostics | undefined;
   runId: string;
   /** Local safety recording of the run; the run id when none was kept. */
   recordingId?: string;
@@ -2506,6 +2507,7 @@ export class ImeController implements KeyboardActions {
       this.recordHistory(ownerId, {
         runId: result.runId,
         recordingId: result.recordingId,
+        diagnostics: target?.diagnostics,
         status,
         text: result.text,
         appName,
@@ -2608,6 +2610,7 @@ export class ImeController implements KeyboardActions {
     saved = this.recordHistory(ownerId, {
       runId: result.runId,
       recordingId: result.recordingId,
+      diagnostics: target?.diagnostics,
       status: 'closed',
       text: result.text,
       appName,
@@ -2917,6 +2920,7 @@ export class ImeController implements KeyboardActions {
       id: row.runId,
       recordingId: row.recordingId || row.runId,
       asrComplete: true,
+      ...(row.diagnostics ? { diagnostics: { schemaVersion: 1, ...row.diagnostics } } : {}),
       status: row.status,
       text: row.text,
       appName: row.appName,
@@ -3020,6 +3024,7 @@ export class ImeController implements KeyboardActions {
           this.recordHistory(ownerId, {
             runId: result.runId,
             recordingId: result.recordingId,
+            diagnostics: target?.diagnostics,
             status,
             text: reply.text,
             appName,

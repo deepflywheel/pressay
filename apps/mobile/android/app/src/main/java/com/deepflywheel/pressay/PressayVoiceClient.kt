@@ -908,7 +908,7 @@ class PressayVoiceClient(
 
               "refining" -> transitionTo(PressayRunPhase.REFINING)
 
-              "refined" -> complete(message)
+              "refined" -> { asrDiagnostics.milestone("refinementEndMs"); complete(message) }
 
               "error" -> message.optString("reason").let { reason ->
                 when {
@@ -1204,6 +1204,7 @@ class PressayVoiceClient(
 
   /** The contract is defined only at `language` on `transcript_final`; the “partial” schema is a strict schema, and the language provided by the provider is discarded in this context. */
   private fun sendTranscript(event: ProviderDecodeEvent.Transcript) {
+    asrDiagnostics.transcript()
     if (connectionState == ConnectionState.CLOSED) return
     val offsetMs = kotlin.math.round(previousStreamsAudioBytes * 1000.0 / PCM_BYTES_PER_SECOND)
     val startMs = if (segmentedFlow) event.startMs?.plus(offsetMs) else null
@@ -1417,9 +1418,10 @@ class PressayVoiceClient(
     }
     if (stopped) return
     stoppedAt = stopAtTicks
+    asrDiagnostics.stopped()
     val noticeOwner = asrRace
     main.postDelayed({
-      if (noticeOwner === asrRace && !terminated.get()) announceSpeechFallback(quotaBackup, noticeOwner)
+      if (noticeOwner === asrRace && !terminated.get()) { asrDiagnostics.milestone("slowNoticeMs"); announceSpeechFallback(quotaBackup, noticeOwner) }
     }, (stoppedAt + PressaySpeechFallback.WAIT_NOTICE_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
     stoppedAtNanos = (
       SystemClock.elapsedRealtimeNanos() -
@@ -1502,6 +1504,7 @@ class PressayVoiceClient(
     unsafeRealtime = false
     knownAudioGap = false
     if (!asrRace.claim(PressayAsrRace.Winner.REALTIME)) return
+    asrDiagnostics.partial()
     // The realtime final did not arrive in time; the local transcript is delivered instead (desktop: finish/timeout).
     asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.TIMEOUT)
     asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.TIMEOUT)
@@ -1587,7 +1590,8 @@ class PressayVoiceClient(
     val generation = connectionGeneration
     val socket = providerSocket
     // The realtime finish is issued from here on: its wait lasts until finalized, closed, timed out, failed or withdrawn.
-    asrDiagnostics.beginFinish()
+    asrDiagnostics.audio(submittedProtocolBytes, processedAudioMs)
+    asrDiagnostics.beginFinish(stoppedAt + PressaySpeechFallback.AUTOMATIC_ASR_MS - SystemClock.uptimeMillis())
     val boundarySent = socket != null && sendProviderAudio(socket, ByteArray(BOUNDARY_SILENCE_BYTES))
     if (boundarySent) submittedProtocolBytes += BOUNDARY_SILENCE_BYTES
     val encodingDrained = synchronized(audioLock) {
@@ -1678,6 +1682,7 @@ class PressayVoiceClient(
       loseChannel(textSocketSerial)
       return
     }
+    asrDiagnostics.milestone("refinementStartMs")
     stopSent = true
     main.removeCallbacks(terminalTimeout)
     main.postDelayed(terminalTimeout, if (segmentedFlow) PressaySegmentedSpeechTiming.REFINE_TIMEOUT_MS else TERMINAL_TIMEOUT_MS)
@@ -2170,7 +2175,13 @@ class PressayVoiceClient(
   fun rawTranscript(): String? = PressayRawTranscript.of(recoveredFileText, rawHistory)
 
   /** ASR diagnostics of the current run for its terminal product event; freezes them (pending steps become cancelled). */
-  fun asrDiagnosticsSnapshot(): PressayAsrDiagnostics.Snapshot = asrDiagnostics.freeze()
+  fun historyDiagnostics() = asrDiagnostics.snapshot()
+
+  fun asrDiagnosticsSnapshot(): PressayAsrDiagnostics.Snapshot = asrDiagnostics.freeze().also { snapshot ->
+    if (localRecording && snapshot.runDiagnostics != null && runAuthSnapshot == store.authSnapshot()) runCatching {
+      recordings.updateLater(runId, JSONObject().put("diagnostics", snapshot.putInto(JSONObject().put("schemaVersion", 1))))
+    }
+  }
 
   /** Local cancellation returns to orthogonal outcome; the surface call is responsible for silent idle mode, without forging the eighth visible phase. */
   fun cancel(): PressayVoiceOutcome.Cancelled {
@@ -2273,6 +2284,7 @@ class PressayVoiceClient(
       }
       if (canRecoverFile() && recordedSamples > 0 && localSegmentedText().isBlank() && asrRace.fileStarted) {
         if (retryReady) return
+        asrDiagnostics.milestone("retryOfferedMs")
         retryReady = true
         asrRace.cancel()
         closeConnectionsForReplacement()
@@ -2376,7 +2388,7 @@ class PressayVoiceClient(
     synchronized(race) {
       if (terminated.get() || !race.startFile()) return
       filePending = true
-      diagnostics.beginFile()
+      diagnostics.beginFile(manual, racing, quotaBackup)
       clearFallbackTimer()
       if (!racing) {
         // File-only from here: an unfinished realtime branch is withdrawn (still at grant → timeout@grant).
@@ -2449,6 +2461,7 @@ class PressayVoiceClient(
       } catch (error: Throwable) {
         // Only the first stage (prepare → text) is the file ASR attempt; later complete/ticket failures do not change it.
         if (wholeText == null && !fileEmpty) {
+          diagnostics.transport(error)
           diagnostics.reportFile(PressayAsrDiagnostics.fileFailure(error, cancelled = !current()))
         }
         if (!current()) return@thread

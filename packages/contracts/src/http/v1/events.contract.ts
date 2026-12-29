@@ -1,3 +1,4 @@
+import { RUN_DIAGNOSTICS_SCHEMA } from '../../common/run-diagnostics.js';
 import { z } from 'zod';
 import { withContractFieldInvariant } from '../../common/field-semantics.js';
 
@@ -186,6 +187,15 @@ export const SPEECH_TRACE_SCHEMA = z.array(SPEECH_ATTEMPT_SCHEMA).min(1).max(16)
 export type SpeechAttemptTiming = z.infer<typeof SPEECH_ATTEMPT_SCHEMA>;
 
 export const CLIENT_ASR_DIAGNOSTIC_FIELDS = {
+  runDiagnostics: RUN_DIAGNOSTICS_SCHEMA.extend({
+    attempts: z
+      .array(RUN_DIAGNOSTICS_SCHEMA.shape.attempts.unwrap().element.strict())
+      .max(12)
+      .optional(),
+  })
+    .strict()
+    .optional()
+    .catch(undefined),
   realtimeAsrResult: REALTIME_ASR_RESULT_SCHEMA.nullable().optional(),
   realtimeAsrFailureStep: REALTIME_ASR_FAILURE_STEP_SCHEMA.nullable().optional(),
   asrFinishWaitMs: z.number().int().min(0).max(2147483647).nullable().optional(),

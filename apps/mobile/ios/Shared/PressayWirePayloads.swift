@@ -43,6 +43,7 @@ enum PressayWirePayloads {
 
   /// `CLIENT_ASR_DIAGNOSTIC_FIELDS` of the events contract.
   static let asrDiagnosticFields = [
+    "runDiagnostics",
     "realtimeAsrResult",
     "realtimeAsrFailureStep",
     "asrFinishWaitMs",

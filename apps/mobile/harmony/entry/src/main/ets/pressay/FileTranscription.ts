@@ -28,6 +28,7 @@ export async function transcribeRecordingFile(
   stillCurrent: () => boolean,
   register?: (session: rcp.Session | null) => void,
   manual = false,
+  report?: (status?: number, category?: string) => void,
 ): Promise<string> {
   if (grant.provider !== 'elevenlabs' || grant.model !== 'scribe_v2' || grant.region !== 'us')
     throw fileFailure('file_unknown');
@@ -80,16 +81,53 @@ export async function transcribeRecordingFile(
       new rcp.MultipartForm(fields),
     );
     if (!stillCurrent()) throw fileFailure('recording_unavailable');
+    const status = response.statusCode;
+    report?.(
+      status,
+      status === 429
+        ? 'rate_limited'
+        : status === 401 || status === 403
+          ? 'authentication'
+          : status >= 500
+            ? 'provider_unavailable'
+            : [413, 415, 422].includes(status)
+              ? 'invalid_audio'
+              : status >= 400
+                ? 'rejected'
+                : undefined,
+    );
     if (response.statusCode < 200 || response.statusCode >= 300)
       throw fileFailure(
         REJECTED_STATUSES.includes(response.statusCode) ? 'file_rejected' : 'file_unknown',
       );
-    const body = response.toJSON() as { text?: unknown } | null;
-    if (!body || typeof body.text !== 'string') throw fileFailure('file_unknown');
+    let body: { text?: unknown } | null = null;
+    try {
+      body = response.toJSON() as { text?: unknown } | null;
+    } catch {
+      /* Invalid JSON. */
+    }
+    if (!body || typeof body.text !== 'string') {
+      report?.(status, 'invalid_response');
+      throw fileFailure('file_unknown');
+    }
     return body.text;
   } catch (error) {
     const code = (error as { code?: unknown })?.code;
-    if (code === 2300028) throw fileFailure('file_timeout');
+    if (code === 2300028) {
+      report?.(undefined, 'timeout');
+      throw fileFailure('file_timeout');
+    }
+    if (typeof code === 'number')
+      report?.(
+        undefined,
+        code === 2300006
+          ? 'dns'
+          : code === 2300007
+            ? 'connect'
+            : code === 2300035 || code === 2300060
+              ? 'tls'
+              : 'unknown',
+      );
     if (code === 'file_rejected' || code === 'file_unknown' || code === 'recording_unavailable')
       throw error;
     throw fileFailure('file_unknown');

@@ -267,7 +267,7 @@ class PressayRecordingStore private constructor(private val context: Context) {
     }
     if (capture != null) queue.execute { RecordingCodec.close(capture.encoder) }
   }
-  private val patchable = setOf("state", "taskId", "attemptRequestId", "recoveredText", "noSpeech", "cancelled", "abandonRequested", "historyId")
+  private val patchable = setOf("diagnostics", "state", "taskId", "attemptRequestId", "recoveredText", "noSpeech", "cancelled", "abandonRequested", "historyId")
 
   /** Pure memory recording updates the inventory in place; returns null when it is not pure memory recording. */
   private fun reviseTransient(id: String, patch: JSONObject): JSONObject? {

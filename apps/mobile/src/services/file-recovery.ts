@@ -166,8 +166,12 @@ async function recover(
     if (error instanceof FileTranscriptionError && error.outcome === 'rejected')
       await completeSpeechFile(options.token, completion(manifest, requestId, 'failed'));
     // Preserve only the classified outcome. Never forward the native payload or infer billing from a timeout.
-    if (error instanceof FileTranscriptionError && error.outcome !== 'unknown')
-      throw new FileRequestError(error.outcome);
+    if (error instanceof FileTranscriptionError)
+      throw new FileRequestError(
+        error.outcome === 'unknown' ? 'error' : error.outcome,
+        error.category,
+        error.httpStatus,
+      );
     throw unavailable();
   }
   check();
@@ -216,6 +220,10 @@ export class RecordingSession {
       await this.discardTransient();
       throw unavailable();
     }
+  }
+  async saveDiagnostics(diagnostics: unknown) {
+    if (this.enabled && this.options.current() && this.sealed)
+      await mobileRecordings.update(this.id, { diagnostics }, this.options.token);
   }
   async seal(complete = true): Promise<RecordingManifest | null> {
     if (!this.enabled || this.sealed) return null;

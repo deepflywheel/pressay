@@ -199,12 +199,24 @@ final class PressayRecordings: NSObject {
         let task = transport.dataTask(with: request) { data, response, error in
           self.lock.lock(); self.uploads.removeValue(forKey: id); self.lock.unlock()
           guard captured == self.binding() else { reject("recording_unavailable", "Recording owner unavailable", nil); return }
-          if (error as? URLError)?.code == .timedOut { reject("file_timeout", "File transcription timed out", nil); return }
+          if let failure = error as? URLError {
+            let category: String
+            switch failure.code {
+            case .timedOut: category = "timeout"
+            case .cannotFindHost, .dnsLookupFailed: category = "dns"
+            case .cannotConnectToHost: category = "connect"
+            case .notConnectedToInternet, .networkConnectionLost: category = "offline"
+            case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot: category = "tls"
+            case .cancelled: category = "cancelled"
+            default: category = "unknown"
+            }
+            reject("file_"+category, "File transcription unavailable", nil); return
+          }
           guard error == nil, let response = response as? HTTPURLResponse else { reject("file_unknown", "File transcription result unknown", nil); return }
           guard response.statusCode == 200 else {
-            reject([400, 401, 403, 413, 415, 422, 429].contains(response.statusCode) ? "file_rejected" : "file_unknown", "File transcription unavailable", nil); return
+            reject("file_http_"+String(response.statusCode), "File transcription unavailable", nil); return
           }
-          guard let data, let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let text = result["text"] as? String else { reject("file_unknown", "File transcription result unknown", nil); return }
+          guard let data, let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let text = result["text"] as? String else { reject("file_invalid_response", "File transcription result unknown", nil); return }
           resolve(text)
         }
         self.lock.lock()

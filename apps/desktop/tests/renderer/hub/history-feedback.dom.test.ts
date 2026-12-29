@@ -363,20 +363,20 @@ it('信息图标钮键盘聚焦即显示随附说明；没有可附的录音时�
   await click(feedbackButton(0));
 
   expect(await attachmentHint()).toBe(
-    '这条转录及其对应的录音、口述时读取到的上下文（应用、窗口与屏幕上的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
+    '这条转录及其对应的录音、口述时读取到的上下文（应用、窗口与屏幕上的文字），设备与版本信息，以及可用的处理耗时和错误分类，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
   );
   await click(dialogButton('取消')!);
   // No local recording on the command line: The description does not mention recording.
   await click(feedbackButton(1));
 
   expect(await attachmentHint()).toBe(
-    '这条转录、口述时读取到的上下文（应用、窗口与屏幕上的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
+    '这条转录、口述时读取到的上下文（应用、窗口与屏幕上的文字），设备与版本信息，以及可用的处理耗时和错误分类，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
   );
 });
 
 it('随附说明三语同义，旧的整行说明文案已移除', () => {
   expect(DESKTOP_CATALOGS['en-US']['feedback.attachments_hint']).toBe(
-    "This transcript and its corresponding audio file, the context read when you dictated (app, window, and on-screen text), along with device and version information, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
+    "This transcript and its corresponding audio file, the context read when you dictated (app, window, and on-screen text), along with device and version information and any available timing and error categories, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
   );
   for (const locale of ['en-US', 'zh-CN', 'zh-TW'] as const) {
     const catalog = DESKTOP_CATALOGS[locale] as Record<string, string>;

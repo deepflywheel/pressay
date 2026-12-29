@@ -1,3 +1,4 @@
+import { FEEDBACK_DIAGNOSTICS_SCHEMA } from '../../common/run-diagnostics.js';
 import { z } from 'zod';
 import { maxUtf16Length } from '../../common/utf16-length.js';
 
@@ -47,6 +48,7 @@ export type FeedbackContext = z.infer<typeof FEEDBACK_CONTEXT_SCHEMA>;
 
 /** A local historical record attached; items that cannot be retrieved from one end result in null. */
 export const FEEDBACK_ENTRY_SCHEMA = z.object({
+  diagnostics: FEEDBACK_DIAGNOSTICS_SCHEMA,
   id: z.string().min(1).max(64),
   recordingId: z.guid().nullable(),
   mode: z.enum(['dictation', 'command']).nullable(),
@@ -94,6 +96,7 @@ export type FeedbackAudioUpload = z.infer<typeof FEEDBACK_AUDIO_UPLOAD_SCHEMA>;
 
 /** Feedback capabilities provided with `GET /v1/me`; enabled stays true for older clients. Only attachments depend on storage. */
 export const FEEDBACK_CAPABILITIES_SCHEMA = z.object({
+  diagnostics: z.boolean().optional(),
   enabled: z.boolean(),
   audio: z.boolean(),
   maxAudioBytes: z.number().int().positive(),
@@ -189,6 +192,7 @@ export const ADMIN_FEEDBACK_SUMMARY_SCHEMA = z.object({
 export type AdminFeedbackSummary = z.infer<typeof ADMIN_FEEDBACK_SUMMARY_SCHEMA>;
 
 export const ADMIN_FEEDBACK_SCHEMA = ADMIN_FEEDBACK_SUMMARY_SCHEMA.extend({
+  linkedDiagnostics: FEEDBACK_DIAGNOSTICS_SCHEMA,
   entry: FEEDBACK_ENTRY_SCHEMA,
   environment: FEEDBACK_ENVIRONMENT_SCHEMA,
   audioBytes: z.number().int().positive().nullable(),

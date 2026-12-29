@@ -63,6 +63,7 @@ export const feedbackService = {
   capabilities(): FeedbackCapabilities {
     return {
       enabled: true,
+      diagnostics: true,
       audio: audioStore() !== null,
       maxAudioBytes: FEEDBACK_AUDIO_MAX_BYTES,
     };

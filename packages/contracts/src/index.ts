@@ -1,3 +1,12 @@
+export {
+  RunMetrics,
+  RUN_DIAGNOSTICS_SCHEMA,
+  safeDiagnostics,
+  feedbackWithDiagnostics,
+  diagnosticMs,
+  type RunDiagnostics,
+  type DiagnosticAttempt,
+} from './common/run-diagnostics.js';
 export { hasNewDictionaryPreedit } from './common/dictionary-composition.js';
 export {
   normalizeDisplayLocaleOrDefault,

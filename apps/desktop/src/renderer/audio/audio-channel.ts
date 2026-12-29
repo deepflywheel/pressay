@@ -1652,13 +1652,22 @@ export class AudioChannel {
     }
     this.submittedAudioBytes += BOUNDARY_SILENCE.byteLength;
     this.asrFinishStartedAt = performance.now();
-    this.reportDiagnostic({ event: 'asr_finish_started' });
     let result: Awaited<ReturnType<MainSpeechStream['finish']>>;
     try {
       const remaining = Math.max(
         0,
         Math.ceil(SPEECH_FALLBACK.automaticAsrMs - (performance.now() - this.stoppedAtMonotonic!)),
       );
+      this.reportDiagnostic({
+        event: 'asr_finish_started',
+        finishBudgetMs: remaining,
+        submittedAudioMs: Math.round(
+          (this.submittedAudioBytes * 1000) / (2 * AUDIO_FORMAT.sampleRateHz),
+        ),
+        ...(this.filePendingAudioMs === undefined
+          ? {}
+          : { pendingAudioMs: this.filePendingAudioMs }),
+      });
       result = remaining === 0 ? 'timeout' : await stream.finish(remaining);
     } catch {
       this.reportRealtimeAsr('finish', 'error');

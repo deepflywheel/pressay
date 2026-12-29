@@ -1,3 +1,4 @@
+import { DiagnosticPanel } from './run-diagnostics.js';
 import { Icon } from '@iconify/react';
 import next from '@iconify-icons/gravity-ui/chevron-right';
 import { Button, Chip, EmptyState, Skeleton, Table, Typography } from '@heroui/react';
@@ -425,6 +426,7 @@ export function TimingDetails({
           </>
         )}
       </section>
+      <DiagnosticPanel linked={data.runDiagnostics} />
       {data.speechTrace?.length ? (
         <section aria-label={t('timing.trace')}>
           <Typography.Heading level={3}>{t('timing.trace')}</Typography.Heading>

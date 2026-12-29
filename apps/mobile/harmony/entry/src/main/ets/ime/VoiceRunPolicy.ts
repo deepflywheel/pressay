@@ -397,6 +397,7 @@ export type FileAsrResult = (typeof FILE_ASR_RESULTS)[number];
 
 /** Exactly the optional ASR diagnostic fields of the product-event run envelope. */
 export interface ClientAsrDiagnostics {
+  runDiagnostics?: Record<string, unknown>;
   realtimeGrantWaitMs?: number | null;
   realtimeGrantAttempts?: number | null;
   realtimeAsrResult?: RealtimeAsrResult | null;
@@ -426,6 +427,35 @@ export class AsrDiagnostics {
   private step: RealtimeAsrStep | null = null;
   private finishStartedAt: number | null = null;
   private fileStartedAt: number | null = null;
+  readonly metrics: Record<string, unknown> = { schemaVersion: 1 };
+  private stopAt: number | null = null;
+  private phaseAt = 0;
+  private attempts: Record<string, unknown>[] = [];
+  private lastResponse: number | null = null;
+  stopped(): void {
+    this.stopAt = this.now();
+    if (this.lastResponse !== null)
+      this.metrics.lastResponseAgeMs = clampMs(this.stopAt - this.lastResponse);
+  }
+  elapsed(): number {
+    return this.stopAt === null ? 0 : clampMs(this.now() - this.stopAt);
+  }
+  text(start: number): void {
+    this.lastResponse = this.now();
+    this.metrics.firstTextMs ??= clampMs(this.lastResponse - start);
+  }
+  transport(status?: number, category?: string): void {
+    if (!this.filePending) return;
+    const a = this.attempts[this.attempts.length - 1];
+    if (status) a.httpStatus = status;
+    if (category) a.errorCategory = category;
+  }
+  private endPhase(): void {
+    const a = this.attempts[this.attempts.length - 1];
+    if (this.fileStep === 'request') a.requestMs = clampMs(this.now() - this.phaseAt);
+    if (this.fileStep === 'grant') a.grantMs = clampMs(this.now() - this.phaseAt);
+    this.phaseAt = this.now();
+  }
   private filePending = false;
   private fileStep: FileAsrStep = 'prepare';
   private frozen: ClientAsrDiagnostics | null = null;
@@ -477,8 +507,10 @@ export class AsrDiagnostics {
   }
 
   /** The provider finish (finalize frame) went out. */
-  beginFinish(): void {
+  beginFinish(budgetMs?: number): void {
     if (this.frozen || this.finishStartedAt !== null || this.data.asrFinishResult) return;
+    this.metrics.finishAtMs = this.elapsed();
+    if (budgetMs !== undefined) this.metrics.finishBudgetMs = clampMs(budgetMs);
     this.finishStartedAt = this.now();
   }
 
@@ -486,6 +518,7 @@ export class AsrDiagnostics {
   endFinish(result: AsrFinishResult): void {
     if (this.frozen || this.finishStartedAt === null) return;
     this.data.asrFinishWaitMs = clampMs(this.now() - this.finishStartedAt);
+    this.metrics.finishEndMs = this.elapsed();
     this.data.asrFinishResult = result;
     this.finishStartedAt = null;
   }
@@ -495,9 +528,14 @@ export class AsrDiagnostics {
   }
 
   /** Automatic file recovery started (wait counts from the first attempt's preparation). */
-  beginFile(): void {
-    if (this.frozen) return;
-    this.fileStartedAt ??= this.now();
+  beginFile(manual = false, trigger = 'unavailable'): void {
+    if (this.frozen || this.filePending) return;
+    this.metrics.trigger ??= trigger;
+    if (manual) this.metrics.retryCount = Number(this.metrics.retryCount ?? 0) + 1;
+    if (this.attempts.length >= 12) this.attempts.splice(1, 1);
+    this.attempts.push({ atMs: this.elapsed(), manual });
+    this.fileStartedAt = this.now();
+    this.phaseAt = this.now();
     this.filePending = true;
     this.fileStep = 'prepare';
   }
@@ -505,8 +543,19 @@ export class AsrDiagnostics {
   /** Advance the file step, or end the attempt with its result. */
   reportFile(step: FileAsrStep, result?: FileAsrResult): void {
     if (this.frozen || !this.filePending) return;
+    if (step !== this.fileStep || result) this.endPhase();
+    if (step === 'request') this.metrics.fileProvider = 'elevenlabs';
     this.fileStep = step;
     if (result === undefined) return;
+    const a = this.attempts[this.attempts.length - 1];
+    a.result = result;
+    a.step = step;
+    a.durationMs = clampMs(this.now() - (this.fileStartedAt ?? this.now()));
+    if (a.manual && result === 'succeeded') this.metrics.retrySuccessCount = 1;
+    if (this.data.fileAsrResult) {
+      this.filePending = false;
+      return;
+    }
     this.filePending = false;
     this.data.fileAsrWaitMs = clampMs(this.now() - (this.fileStartedAt ?? this.now()));
     this.data.fileAsrResult = result;
@@ -529,6 +578,13 @@ export class AsrDiagnostics {
       this.reportRealtime(this.step, 'cancelled');
     this.endFinish('cancelled');
     this.cancelFile();
+    if (this.stopAt !== null) {
+      if (this.attempts.length) this.metrics.attempts = this.attempts;
+      this.metrics.terminalMs = this.elapsed();
+      if (this.data.realtimeAsrResult === 'incomplete')
+        this.metrics.incompleteReason ??= 'coverage';
+      this.data.runDiagnostics = { ...this.metrics };
+    }
     this.frozen = { ...this.data };
     return { ...this.frozen };
   }

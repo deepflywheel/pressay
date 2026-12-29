@@ -176,7 +176,7 @@ final class PressayRecordingStore {
       let owner = try self.owner()
       let memory = transient[id].flatMap { $0.auth == auth() ? $0 : nil }
       var value = try memory?.manifest ?? load(owner, id)
-      let allowed: Set<String> = ["state", "taskId", "attemptRequestId", "recoveredText", "noSpeech", "cancelled", "abandonRequested"]
+      let allowed: Set<String> = ["diagnostics", "state", "taskId", "attemptRequestId", "recoveredText", "noSpeech", "cancelled", "abandonRequested"]
       guard Set(patch.keys).isSubset(of: allowed) else { throw unavailable() }
       for (key, item) in patch { value[key] = item }
       if var memory { memory.manifest = value; transient[id] = memory }

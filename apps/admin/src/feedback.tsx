@@ -1,3 +1,4 @@
+import { DiagnosticPanel } from './run-diagnostics.js';
 import { Icon } from '@iconify/react';
 import chevron from '@iconify-icons/gravity-ui/chevron-down';
 import next from '@iconify-icons/gravity-ui/chevron-right';
@@ -656,6 +657,11 @@ function FeedbackDetail({
             </section>
           ) : null}
 
+          <DiagnosticPanel
+            key={detail?.id}
+            local={entry?.diagnostics}
+            linked={detail?.linkedDiagnostics}
+          />
           <Accordion allowsMultipleExpanded defaultExpandedKeys={['entry']}>
             {entry ? (
               <Disclosure id="entry" icon={record} heading={t('feedback.entry')}>

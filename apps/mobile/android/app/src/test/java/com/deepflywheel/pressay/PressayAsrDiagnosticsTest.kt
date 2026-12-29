@@ -197,6 +197,25 @@ class PressayAsrDiagnosticsTest {
     assertEquals(FileStep.GRANT, snapshot.fileAsrFailureStep)
   }
 
+  @Test fun manualRetryPreservesAutomaticAttemptAndHistoryDoesNotCancel() {
+    val d = diagnostics()
+    d.stopped()
+    d.beginFile(racing = true)
+    d.reportFileStep(FileStep.REQUEST)
+    d.snapshot()
+    d.reportFile(FileResult.TIMEOUT)
+    d.beginFile(manual = true)
+    d.reportFileStep(FileStep.REQUEST)
+    d.reportFile(FileResult.SUCCEEDED)
+    val snapshot = d.freeze()
+    assertEquals(FileResult.TIMEOUT, snapshot.fileAsrResult)
+    val report = snapshot.runDiagnostics!!
+    assertEquals("race", report["trigger"])
+    assertEquals("file", report["winner"])
+    assertEquals(1, report["retrySuccessCount"])
+    assertEquals(2, (report["attempts"] as List<*>).size)
+  }
+
   @Test fun 实时胜出取消在途文件() {
     val d = diagnostics()
     d.beginFile()

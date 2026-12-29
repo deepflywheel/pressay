@@ -1,3 +1,4 @@
+import { FileRequestError as UploadFailure } from './api-error';
 import { speechTerminalTimeoutMs, unacceptedTranscript } from '@pressay/contracts';
 import { encryptContext } from './encrypt-context';
 import type { DictationContext, EncryptedContext, DisplayLocale } from '@pressay/contracts';
@@ -235,6 +236,7 @@ export class VoiceRun {
     )
       return false;
     this.fileEpoch++;
+    this.asr.metrics.data.retryOfferedMs = this.asr.metrics.elapsed();
     this.retryState = 'ready';
     this.slow = false;
     if (this.waitNotice) clearTimeout(this.waitNotice);
@@ -548,6 +550,7 @@ export class VoiceRun {
     if (this.options.fileRecoveryEnabled) this.quotaContinuationTicket = ticket.ticket;
     if (avoidProvider === ticket.providerGrant.provider) throw new Error(SERVICE_FAILURE_MESSAGE);
     this.currentProvider = ticket.providerGrant.provider;
+    this.asr.metrics.connect(this.currentProvider);
     this.currentRunId = ticket.runId;
     this.emit(this.currentPhase);
     try {
@@ -570,6 +573,7 @@ export class VoiceRun {
       if (this.settled || generation !== this.connectionGeneration) return;
       this.clearConnectTimer();
       this.connectionsReady = true;
+      this.asr.metrics.connected();
       this.asr.reportRealtime('stream');
       this.prebuffer.flush((chunk) => this.sendSpeechAudio(new Uint8Array(chunk)));
       if (this.settled) return;
@@ -719,6 +723,7 @@ export class VoiceRun {
             onPartial: (event) => {
               providerResponded = true;
               if (!current()) return;
+              this.asr.metrics.response();
               this.sendTranscript(
                 transcriptMessage('transcript_partial', this.shiftTimeline(event)),
               );
@@ -726,6 +731,7 @@ export class VoiceRun {
             onFinal: (event) => {
               providerResponded = true;
               if (!current()) return;
+              this.asr.metrics.response();
               this.sendTranscript(transcriptMessage('transcript_final', this.shiftTimeline(event)));
             },
             onError: (error) => {
@@ -868,6 +874,7 @@ export class VoiceRun {
       return;
     }
     if (message.type === 'refined') {
+      this.asr.metrics.data.refinementEndMs = this.asr.metrics.elapsed();
       if ((this.knownAudioGap || this.unsafeRealtime) && this.asrWinner !== 'file') {
         this.rejectIncomplete();
         return;
@@ -914,6 +921,7 @@ export class VoiceRun {
   async stop(): Promise<void> {
     if (this.settled || this.stopRequested) return;
     this.stoppedAt ??= performance.now();
+    this.asr.metrics.stopAt(this.stoppedAt);
     if (this.confirmPromise) {
       try {
         await this.confirmPromise;
@@ -931,6 +939,7 @@ export class VoiceRun {
       () => {
         if (this.settled) return;
         this.slow = true;
+        this.asr.metrics.data.slowNoticeMs = this.asr.metrics.elapsed();
         this.emit('refining', this.bestTranscript);
       },
       Math.max(0, SPEECH_FALLBACK.waitNoticeMs - elapsed),
@@ -1047,12 +1056,14 @@ export class VoiceRun {
           speechRealtimeDeadlineMs(this.durationMs()) - (performance.now() - this.stoppedAt!),
         ),
       );
+      this.asr.metrics.finish(remaining);
       if (remaining) this.asr.beginFinish();
       result = remaining ? await stream.finish(remaining) : 'timeout';
     } catch {
       this.asr.reportFinish('error');
       result = 'closed';
     }
+    this.asr.metrics.data.finishEndMs = this.asr.metrics.elapsed();
     this.asr.reportFinish(result);
     if (
       generation !== this.connectionGeneration ||
@@ -1117,6 +1128,7 @@ export class VoiceRun {
     this.sendRecordingStopped();
     if (this.settled || !this.channelReady || this.pressaySocket?.readyState !== WebSocket.OPEN)
       return;
+    this.asr.metrics.data.refinementStartMs = this.asr.metrics.elapsed();
     this.asrFinalized = true;
     try {
       this.pressaySocket.send(
@@ -1320,6 +1332,7 @@ export class VoiceRun {
       !this.localTranscript().trim()
     )
       return false;
+    this.asr.metrics.data.partial = true;
     this.segmentedTimedOut = true;
     this.unsafeRealtime = false;
     this.knownAudioGap = false;
@@ -1333,6 +1346,7 @@ export class VoiceRun {
   }
 
   private rejectIncomplete(): void {
+    this.asr.metrics.data.incompleteReason = this.knownAudioGap ? 'known_gap' : 'coverage';
     this.unsafeRealtime = true;
     this.asr.failRealtime('incomplete');
     if (!this.canRecoverFile() && this.finishPartial()) return;
@@ -1708,6 +1722,16 @@ export class VoiceRun {
       this.closeConnections();
     }
     this.emit('refining');
+    this.asr.metrics.begin(
+      this.retryState === 'running',
+      this.quotaBackup
+        ? 'quota'
+        : racing
+          ? 'race'
+          : this.unsafeRealtime
+            ? 'incomplete'
+            : 'unavailable',
+    );
     this.asr.beginFile();
     try {
       let recovered: Awaited<ReturnType<RecordingSession['recover']>>;
@@ -1722,6 +1746,8 @@ export class VoiceRun {
         if (epoch !== this.fileEpoch) return;
       } catch (error) {
         if (epoch !== this.fileEpoch) return;
+        if (error instanceof UploadFailure)
+          this.asr.metrics.transport(error.category ?? 'unknown', error.httpStatus);
         if (!this.settled && !this.asrWinner)
           this.asr.reportFile(
             this.asr.fileStep,
@@ -2000,7 +2026,23 @@ export class VoiceRun {
     if (this.waitNotice) clearTimeout(this.waitNotice);
     if (this.automaticDeadline) clearTimeout(this.automaticDeadline);
     // The run settled: whatever realtime / finish / file step is still pending ends as cancelled.
-    this.asr.freeze();
+    const metrics = this.asr.metrics;
+    metrics.data.winner = metrics.data.partial ? 'partial' : (this.asrWinner ?? 'none');
+    metrics.data.submittedAudioMs = Math.round(
+      (this.submittedAudioBytes * 500) / AUDIO_FORMAT.sampleRateHz,
+    );
+    if (this.processedAudioMs > 0) {
+      metrics.data.processedAudioMs = Math.round(this.processedAudioMs);
+      metrics.data.pendingAudioMs = Math.max(
+        0,
+        metrics.data.submittedAudioMs - metrics.data.processedAudioMs,
+      );
+    }
+    const frozen = this.asr.freeze();
+    if (frozen)
+      void this.options.recording
+        ?.saveDiagnostics?.({ schemaVersion: 1, ...frozen })
+        .catch(() => undefined);
     this.clearFallbackTimer();
     this.captureDrain?.settle(true);
     if (this.filePending) void this.options.recording?.cancelRecovery().catch(() => undefined);

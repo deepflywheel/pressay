@@ -473,7 +473,12 @@ export type VoiceRuntimeDiagnostic =
       readonly step?: ClientAsrDiagnostics['realtimeAsrFailureStep'];
       readonly result?: NonNullable<ClientAsrDiagnostics['realtimeAsrResult']>;
     }
-  | { readonly event: 'asr_finish_started' }
+  | {
+      readonly event: 'asr_finish_started';
+      readonly finishBudgetMs?: number;
+      readonly submittedAudioMs?: number;
+      readonly pendingAudioMs?: number;
+    }
   | {
       readonly event: 'asr_finish_attempt';
       readonly waitMs: number;
