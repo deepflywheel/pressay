@@ -2029,6 +2029,10 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
     id: '0122_speech_trace',
     statements: [`ALTER TABLE client_events ADD COLUMN speech_trace jsonb`],
   },
+  {
+    id: '0123_run_diagnostics',
+    statements: [`ALTER TABLE client_events ADD COLUMN run_diagnostics jsonb`],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

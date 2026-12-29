@@ -56,6 +56,7 @@ export interface RunTerminalSignal {
   readonly fileAsrResult?: string | null | undefined;
   readonly realtimeAsrResult?: string | null | undefined;
   readonly realtimeAsrFailureStep?: string | null | undefined;
+  readonly runDiagnostics?: { trigger?: string | undefined } | undefined;
   readonly speechTrace?: readonly SpeechAttemptTiming[] | null | undefined;
   readonly asrFinishResult?: string | null | undefined;
 }
@@ -69,9 +70,10 @@ export function countRealtimeAsrFailure(signal: RunTerminalSignal): void {
     delivered &&
     (signal.realtimeAsrResult === 'succeeded' ||
       (signal.realtimeAsrResult === 'superseded' && signal.fileAsrResult === 'succeeded')) &&
-    signal.speechTrace?.some(
-      (attempt) => attempt.kind === 'file_prepare' && attempt.trigger === 'race',
-    )
+    (signal.runDiagnostics?.trigger === 'race' ||
+      signal.speechTrace?.some(
+        (attempt) => attempt.kind === 'file_prepare' && attempt.trigger === 'race',
+      ))
   )
     return;
   if (

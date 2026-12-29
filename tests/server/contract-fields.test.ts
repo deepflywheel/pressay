@@ -275,6 +275,8 @@ function docTypeToShape(node: TypeNode, stack: string[]): Shape {
           return { kind: 'string', format: 'uuid' };
         case 'datetime':
           return { kind: 'string', format: 'datetime' };
+        case 'jsonObject':
+          return { kind: 'record', value: { kind: 'unknown' } };
         case 'object':
           // When writing an object in the parent line, the child fields are located on children, processed by docFieldToShape; a bare object is an empty object.
           return { kind: 'object', fields: {} };

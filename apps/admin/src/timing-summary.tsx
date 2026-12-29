@@ -1,3 +1,4 @@
+import { ProviderHealth } from './run-diagnostics.js';
 import { Button, Card, Chip, Modal, Typography } from '@heroui/react';
 import { Icon } from '@iconify/react';
 import arrow from '@iconify-icons/gravity-ui/arrow-right';
@@ -225,6 +226,7 @@ export function TimingSummary({
           ))}
         </div>
       </Card>
+      <ProviderHealth data={data} />
       <Distribution data={data} />
       <Card className="panel lat-diags">
         <div className="between">

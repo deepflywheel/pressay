@@ -1,0 +1,44 @@
+.run-report {
+  min-width: 0;
+  max-width: 100%;
+  padding-block: 12px;
+  font-size: 0.875rem;
+}
+.run-report summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.run-report p {
+  margin-block: 8px;
+}
+.run-report pre,
+.run-scroll {
+  overflow: auto;
+  max-height: 24rem;
+}
+.run-report pre {
+  padding-block: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.run-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.run-health {
+  grid-column: 1/-1;
+}
+.run-health th,
+.run-health td {
+  white-space: nowrap;
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid currentColor;
+}
+.run-report code {
+  display: inline-block;
+  min-width: 7rem;
+  font-variant-numeric: tabular-nums;
+}

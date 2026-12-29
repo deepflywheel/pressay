@@ -72,6 +72,7 @@ const SCALARS = new Set([
   'datetime',
   'null',
   'object',
+  'jsonObject',
 ]);
 const ENTITY_SCALARS = new Set([
   'uuid',

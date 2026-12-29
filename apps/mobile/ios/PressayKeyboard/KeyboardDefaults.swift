@@ -161,6 +161,9 @@ extension KeyboardViewController {
       "wordCount": wordCount,
       "createdAt": PressayRunStore.isoNow(),
     ]
+    if let snapshot = metadata["asrDiagnostics"] as? [String: Any] {
+      entry["diagnostics"] = snapshot.merging(["schemaVersion": 1]) { _, value in value }
+    }
     // Oral original (full ASR transcription, files): The host app will be written only after the result metadata is delivered; when the process is aborted, there is only formed text in the keyboard, so no writing is done.
     if let transcript = metadata["transcript"] as? String,
        !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

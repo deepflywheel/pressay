@@ -83,6 +83,7 @@ function diagnosticFields(
 ): ClientAsrDiagnostics {
   if (!diagnostics) return {};
   const fields: ClientAsrDiagnostics = {};
+  if (diagnostics.runDiagnostics) fields.runDiagnostics = diagnostics.runDiagnostics;
   if (diagnostics.realtimeAsrResult !== undefined)
     fields.realtimeAsrResult = diagnostics.realtimeAsrResult;
   if (diagnostics.realtimeAsrFailureStep !== undefined)

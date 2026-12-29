@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  safeDiagnostics,
   ADMIN_FEEDBACK_PAGE_SIZE,
   FEEDBACK_ENTRY_SCHEMA,
   FEEDBACK_ENVIRONMENT_SCHEMA,
@@ -15,6 +16,7 @@ import {
 } from '@pressay/contracts';
 import type { PoolClient } from 'pg';
 
+import { productRepository } from './product.repository.js';
 import { getPool, withTransaction, type DbClient } from '../platform/db/database.js';
 
 /** Retention period for feedback and recordings. */
@@ -55,6 +57,7 @@ interface SummaryRow {
 }
 
 interface DetailRow extends SummaryRow {
+  user_id: string;
   entry_json: unknown;
   environment_json: unknown;
   audio_bytes: number | null;
@@ -249,15 +252,82 @@ export const feedbackRepository = {
 
   async detail(id: string): Promise<AdminFeedback | null> {
     const result = await getPool().query<DetailRow>(
-      `SELECT ${SUMMARY_COLUMNS}, f.entry_json, f.environment_json, f.audio_bytes, f.resolved_at, f.resolved_by_email
+      `SELECT ${SUMMARY_COLUMNS}, f.user_id, f.entry_json, f.environment_json, f.audio_bytes, f.resolved_at, f.resolved_by_email
        FROM feedback f JOIN users u ON u.id = f.user_id WHERE f.id = $1`,
       [id],
     );
     const row = result.rows[0];
     if (!row) return null;
+    const entry = decodeEntry(row.entry_json);
+    // A recording id is authoritative. Never guess by timestamp, device or email.
+    const eventId = entry.recordingId ?? entry.id;
+    let linkedDiagnostics;
+    if (/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(eventId) && row.user_id) {
+      const sample = await productRepository.timingSample(eventId, row.user_id).catch(() => null);
+      if (sample) {
+        const {
+          runDiagnostics,
+          speechTrace,
+          calls,
+          asrFinishResult,
+          asrFinishWaitMs,
+          realtimeAsrResult,
+          realtimeAsrFailureStep,
+          realtimeGrantWaitMs,
+          realtimeGrantAttempts,
+          fileAsrResult,
+          fileAsrFailureStep,
+          fileAsrWaitMs,
+          audioDurationMs,
+          stopKeyToDeliveryMs,
+          stopKeyToAsrFinishedMs,
+          stopKeyToStopSentMs,
+          stopSentToFinalReceivedMs,
+          stopReceivedToFinalSendMs,
+          finalReceivedToDeliveryMs,
+          tailMs,
+          settlementMs,
+          outcome,
+        } = sample;
+        linkedDiagnostics = safeDiagnostics({
+          schemaVersion: 1,
+          runDiagnostics,
+          speechTrace,
+          asrFinishResult,
+          asrFinishWaitMs,
+          realtimeAsrResult,
+          realtimeAsrFailureStep,
+          realtimeGrantWaitMs,
+          realtimeGrantAttempts,
+          fileAsrResult,
+          fileAsrFailureStep,
+          fileAsrWaitMs,
+          audioDurationMs,
+          stopKeyToDeliveryMs,
+          stopKeyToAsrFinishedMs,
+          stopKeyToStopSentMs,
+          stopSentToFinalReceivedMs,
+          stopReceivedToFinalSendMs,
+          finalReceivedToDeliveryMs,
+          tailMs,
+          settlementMs,
+          outcome,
+          refinement: calls?.map((call) => ({
+            durationMs: Math.round(call.diagnostics?.durationMs ?? call.endMs - call.startMs),
+            attempt: call.attempt,
+            providerLatencyMs:
+              call.diagnostics?.providerLatencyMs === undefined
+                ? undefined
+                : Math.round(call.diagnostics.providerLatencyMs),
+            outcome: call.outcome,
+          })),
+        });
+      }
+    }
     return {
       ...toSummary(row),
-      entry: decodeEntry(row.entry_json),
+      ...(linkedDiagnostics ? { linkedDiagnostics } : {}),
+      entry,
       environment: FEEDBACK_ENVIRONMENT_SCHEMA.parse(decodeJson(row.environment_json)),
       audioBytes: row.audio_state === 'attached' ? row.audio_bytes : null,
       expiresAt: new Date(row.created_at.getTime() + FEEDBACK_RETENTION_MS).toISOString(),

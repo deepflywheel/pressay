@@ -1,3 +1,4 @@
+import { feedbackWithDiagnostics } from '@pressay/contracts';
 import { validateFeedbackMessage } from '@pressay/speech-client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type TextInput } from 'react-native';
@@ -251,13 +252,17 @@ function FeedbackForm({
       ]);
       if (!current()) return;
       await deliver(
-        {
-          feedbackId: target.feedbackId,
-          message: text,
-          entry: buildFeedbackEntry(row, target.stored, state.account?.encryptionPublicKey),
-          environment,
-          audioBytes: bytes,
-        },
+        feedbackWithDiagnostics(
+          {
+            feedbackId: target.feedbackId,
+            message: text,
+            entry: buildFeedbackEntry(row, target.stored, state.account?.encryptionPublicKey),
+            environment,
+            audioBytes: bytes,
+          },
+          capabilities.diagnostics === true,
+          row.recording?.diagnostics ?? target.stored?.diagnostics,
+        ),
         'editing',
       );
     } catch {

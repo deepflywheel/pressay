@@ -12,7 +12,9 @@ type FileAsrStep = NonNullable<ClientAsrDiagnostics['fileAsrFailureStep']>;
 type FileAsrResult = NonNullable<ClientAsrDiagnostics['fileAsrResult']>;
 type AsrFinishAttempt = Extract<VoiceRuntimeDiagnostic, { event: 'asr_finish_attempt' }>;
 
+import { RunMetrics } from '@pressay/contracts';
 export class VoiceAsrDiagnostics {
+  readonly metrics = new RunMetrics();
   private fileAsrRunId: string | null = null;
   private asrDiagnostics: ClientAsrDiagnostics = {
     realtimeAsrResult: 'not_attempted',
@@ -35,6 +37,7 @@ export class VoiceAsrDiagnostics {
 
   beginFile(runId: string | null): void {
     this.fileAsrRunId = runId;
+    if (this.asrDiagnostics.fileAsrResult) return;
     this.fileAsrStartedAt ??= performance.now();
     this.fileAsrPending = true;
   }
@@ -44,6 +47,8 @@ export class VoiceAsrDiagnostics {
   }
 
   reportFile(step: FileAsrStep, result?: FileAsrResult): void {
+    this.metrics.report(step, result);
+    if (this.asrDiagnostics.fileAsrResult) return;
     this.fileAsrStep = step;
     if (result === undefined) return;
     this.fileAsrPending = false;
@@ -74,6 +79,7 @@ export class VoiceAsrDiagnostics {
   }
 
   beginFinish(): void {
+    this.metrics.finish();
     this.asrFinishStartedAt = performance.now();
   }
 
@@ -83,6 +89,7 @@ export class VoiceAsrDiagnostics {
       asrFinishResult: result,
     });
     if (parsed.success && this.asrFinishStartedAt !== null) {
+      this.metrics.data.finishEndMs = this.metrics.elapsed();
       Object.assign(this.asrDiagnostics, parsed.data);
       this.asrFinishStartedAt = null;
     }
@@ -113,6 +120,10 @@ export class VoiceAsrDiagnostics {
         : (this.realtimeAsrStep ?? null);
   }
 
+  snapshot() {
+    return { ...this.asrDiagnostics, runDiagnostics: this.metrics.snapshot() };
+  }
+
   freeze(): ClientAsrDiagnostics {
     if (this.realtimeAsrStep && this.asrDiagnostics.realtimeAsrResult == null) {
       this.reportRealtime(this.realtimeAsrStep, 'cancelled');
@@ -135,6 +146,8 @@ export class VoiceAsrDiagnostics {
       this.asrDiagnostics.fileAsrFailureStep = this.fileAsrStep;
       this.fileAsrPending = false;
     }
+    const last = this.metrics.data.attempts?.at(-1);
+    if (last && !last.result) this.metrics.report(last.step ?? 'prepare', 'cancelled');
     this.diagnosticsFrozen = true;
     return { ...this.asrDiagnostics };
   }

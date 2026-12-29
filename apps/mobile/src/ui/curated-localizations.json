@@ -1656,15 +1656,15 @@
     "provenance": "curated"
   },
   "mobile.feedback.attachment_note": {
-    "zhCN": "这条转录及其对应的录音、口述时读取到的上下文（应用与光标前后的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。",
-    "en": "This transcript and its corresponding audio file, the context read when you dictated (app and the text around the cursor), along with device and version information, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
-    "zhHant": "這筆轉錄及其對應的錄音、口述時讀取到的上下文（應用程式與游標前後的文字），以及裝置與版本資訊，會隨回饋一併提交。它們用於協助我們提升轉錄品質，不會用於模型訓練。",
+    "zhCN": "这条转录及其对应的录音、口述时读取到的上下文（应用与光标前后的文字），设备与版本信息，以及可用的处理耗时和错误分类，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。",
+    "en": "This transcript and its corresponding audio file, the context read when you dictated (app and the text around the cursor), along with device and version information and any available timing and error categories, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
+    "zhHant": "這筆轉錄及其對應的錄音、口述時讀取到的上下文（應用程式與游標前後的文字），裝置與版本資訊，以及可用的處理耗時和錯誤分類，會隨回饋一併提交。它們用於協助我們提升轉錄品質，不會用於模型訓練。",
     "provenance": "curated"
   },
   "mobile.feedback.attachment_note_no_audio": {
-    "zhCN": "这条转录、口述时读取到的上下文（应用与光标前后的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。",
-    "en": "This transcript, the context read when you dictated (app and the text around the cursor), along with device and version information, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
-    "zhHant": "這筆轉錄、口述時讀取到的上下文（應用程式與游標前後的文字），以及裝置與版本資訊，會隨回饋一併提交。它們用於協助我們提升轉錄品質，不會用於模型訓練。",
+    "zhCN": "这条转录、口述时读取到的上下文（应用与光标前后的文字），设备与版本信息，以及可用的处理耗时和错误分类，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。",
+    "en": "This transcript, the context read when you dictated (app and the text around the cursor), along with device and version information and any available timing and error categories, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
+    "zhHant": "這筆轉錄、口述時讀取到的上下文（應用程式與游標前後的文字），裝置與版本資訊，以及可用的處理耗時和錯誤分類，會隨回饋一併提交。它們用於協助我們提升轉錄品質，不會用於模型訓練。",
     "provenance": "curated"
   },
   "mobile.feedback.send": {

@@ -502,6 +502,7 @@ class PressayKeyboardService :
       .put("id", runId)
       .put("recordingId", runId)
       .put("asrComplete", true)
+      .apply { if (runId == this@PressayKeyboardService.runId) voiceClient?.historyDiagnostics()?.let { snapshot -> put("diagnostics", snapshot.putInto(JSONObject().put("schemaVersion", 1))) } }
       .put("status", status)
       .put("text", text)
       .put("appName", hostPackage?.ifBlank { null } ?: JSONObject.NULL)

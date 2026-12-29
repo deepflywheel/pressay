@@ -25,6 +25,7 @@ import { accountStore } from '../account/account-store.js';
 import { deviceStore } from '../storage/device-store.js';
 import { historyStore } from '../storage/history-store.js';
 import { localData, ownerEpoch } from '../storage/local-data.js';
+import { feedbackWithDiagnostics } from '@pressay/contracts';
 import { logger } from '../diagnostics/logger.js';
 import { permissionMonitor } from '../system/permission-monitor.js';
 import { recordingStore } from '../storage/recording-store.js';
@@ -335,13 +336,17 @@ export class HistoryFeedback {
 
     const session = await authStore.accessTokenSnapshot();
     if (!session || !current() || session.userId !== guard.ownerId) return TEXT_FAILED;
-    const body: CreateFeedbackBody = {
-      feedbackId: request.feedbackId,
-      message: request.feedbackText,
-      entry: buildFeedbackEntry(source),
-      environment: buildFeedbackEnvironment(),
-      audioBytes,
-    };
+    const body: CreateFeedbackBody = feedbackWithDiagnostics(
+      {
+        feedbackId: request.feedbackId,
+        message: request.feedbackText,
+        entry: buildFeedbackEntry(source),
+        environment: buildFeedbackEnvironment(),
+        audioBytes,
+      },
+      capabilities?.diagnostics === true,
+      source.recording?.diagnostics ?? source.history?.diagnostics,
+    );
     let delivered = false;
     try {
       const result = await deliverHistoryFeedback({

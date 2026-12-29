@@ -8,7 +8,11 @@ import {
 import { localeTag, localized, type Localizable, type LocalizedText } from '../ui/i18n-core';
 
 export class FileRequestError extends Error {
-  constructor(readonly result: 'timeout' | 'rejected') {
+  constructor(
+    readonly result: 'timeout' | 'rejected' | 'error',
+    readonly category?: import('@pressay/contracts').DiagnosticAttempt['errorCategory'],
+    readonly httpStatus?: number,
+  ) {
     super('mobile.recording.unavailable');
   }
 }

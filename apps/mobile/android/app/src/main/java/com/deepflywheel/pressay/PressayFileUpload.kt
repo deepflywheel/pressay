@@ -45,7 +45,14 @@ class PressayFileUpload(private val context: Context) {
       check(current())
       return call.execute().use { response ->
         check(PressayAuthSnapshot.of(store.readObject(store.authFile)) == auth)
-        if (!response.isSuccessful) throw FileUploadFailure(if (response.code in listOf(400, 401, 403, 413, 415, 422, 429)) "rejected" else "unknown")
+        if (!response.isSuccessful) throw FileUploadFailure(if (response.code in listOf(400, 401, 403, 413, 415, 422, 429)) "rejected" else "unknown",
+          status = response.code, category = when(response.code) {
+            429 -> "rate_limited"
+            401, 403 -> "authentication"
+            413, 415, 422 -> "invalid_audio"
+            in 500..599 -> "provider_unavailable"
+            else -> "rejected"
+          })
         val result = JSONObject(response.body?.string() ?: error("File result unavailable"))
         check(result.has("text") && result.get("text") is String)
         result.getString("text")
@@ -54,7 +61,17 @@ class PressayFileUpload(private val context: Context) {
       if (error is FileUploadFailure) throw error
       // The call budget ran out (OkHttp callTimeout / socket timeout): kept apart for the run's file ASR diagnostics.
       // The outcome stays "unknown" for the host app's contract; only the run's file ASR diagnostics read the flag.
-      throw FileUploadFailure("unknown", timedOut = error is java.io.InterruptedIOException && !call.isCanceled())
+      throw FileUploadFailure("unknown", timedOut = error is java.io.InterruptedIOException && !call.isCanceled(),
+        category = when {
+          call.isCanceled() -> "cancelled"
+          error is java.net.UnknownHostException -> "dns"
+          error is java.net.ConnectException -> "connect"
+          error is javax.net.ssl.SSLException -> "tls"
+          error is java.io.InterruptedIOException -> "timeout"
+          error is java.io.IOException -> "offline"
+          error is org.json.JSONException || error is IllegalStateException -> "invalid_response"
+          else -> "unknown"
+        })
     } finally {
       calls.remove(id, call)
     }
@@ -96,5 +113,5 @@ class PressayFileUpload(private val context: Context) {
     calls.clear()
   }
   /** [timedOut]: the provider request ran out of its call budget without an answer. */
-  class FileUploadFailure(val outcome: String, val timedOut: Boolean = false) : Exception("File transcription unavailable")
+  class FileUploadFailure(val outcome: String, val timedOut: Boolean = false, val status: Int? = null, val category: String = "unknown") : Exception("File transcription unavailable")
 }

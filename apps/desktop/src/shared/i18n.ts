@@ -369,9 +369,9 @@ const en = {
   'feedback.message_too_long': 'Keep your feedback within {count} characters.',
   'feedback.attachments_info': 'What’s included with your feedback',
   'feedback.attachments_hint':
-    "This transcript and its corresponding audio file, the context read when you dictated (app, window, and on-screen text), along with device and version information, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
+    "This transcript and its corresponding audio file, the context read when you dictated (app, window, and on-screen text), along with device and version information and any available timing and error categories, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
   'feedback.attachments_hint_no_audio':
-    "This transcript, the context read when you dictated (app, window, and on-screen text), along with device and version information, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
+    "This transcript, the context read when you dictated (app, window, and on-screen text), along with device and version information and any available timing and error categories, will be included with your feedback. This helps us improve transcription quality and won't be used for model training.",
   'feedback.send': 'Send',
   'feedback.sending': 'Sending…',
   'feedback.done': 'Done',
@@ -1242,9 +1242,9 @@ const zhCN: Catalog = {
   'feedback.message_too_long': '反馈内容最多 {count} 个字符。',
   'feedback.attachments_info': '随附内容说明',
   'feedback.attachments_hint':
-    '这条转录及其对应的录音、口述时读取到的上下文（应用、窗口与屏幕上的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
+    '这条转录及其对应的录音、口述时读取到的上下文（应用、窗口与屏幕上的文字），设备与版本信息，以及可用的处理耗时和错误分类，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
   'feedback.attachments_hint_no_audio':
-    '这条转录、口述时读取到的上下文（应用、窗口与屏幕上的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
+    '这条转录、口述时读取到的上下文（应用、窗口与屏幕上的文字），设备与版本信息，以及可用的处理耗时和错误分类，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
   'feedback.send': '发送',
   'feedback.sending': '正在发送…',
   'feedback.done': '完成',
@@ -2044,9 +2044,9 @@ const zhTW: Catalog = {
   'feedback.message_too_long': '意見回饋內容最多 {count} 個字元。',
   'feedback.attachments_info': '隨附內容說明',
   'feedback.attachments_hint':
-    '這筆轉錄及其對應的錄音、口述時讀取到的上下文（應用程式、視窗與螢幕上的文字），以及裝置與版本資訊，會隨意見回饋一併提交。它們用於協助我們提升轉錄品質，不會用於模型訓練。',
+    '這筆轉錄及其對應的錄音、口述時讀取到的上下文（應用程式、視窗與螢幕上的文字），裝置與版本資訊，以及可用的處理耗時和錯誤分類，會隨意見回饋一併提交。它們用於協助我們提升轉錄品質，不會用於模型訓練。',
   'feedback.attachments_hint_no_audio':
-    '這筆轉錄、口述時讀取到的上下文（應用程式、視窗與螢幕上的文字），以及裝置與版本資訊，會隨意見回饋一併提交。它們用於協助我們提升轉錄品質，不會用於模型訓練。',
+    '這筆轉錄、口述時讀取到的上下文（應用程式、視窗與螢幕上的文字），裝置與版本資訊，以及可用的處理耗時和錯誤分類，會隨意見回饋一併提交。它們用於協助我們提升轉錄品質，不會用於模型訓練。',
   'feedback.send': '傳送',
   'feedback.sending': '正在傳送…',
   'feedback.done': '完成',

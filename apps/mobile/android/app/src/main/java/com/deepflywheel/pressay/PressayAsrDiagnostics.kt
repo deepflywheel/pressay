@@ -88,11 +88,50 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
   }
 
   private val origin = now()
+  private var stop: Long? = null
+  private var lastText: Long? = null
+  private val metrics = mutableMapOf<String, Any>()
+  private val attempts = mutableListOf<MutableMap<String, Any>>()
+  private var phaseStart = 0L
+  private var manualCount = 0
+  private fun elapsed() = clampMs(now() - (stop ?: now()))
+  @Synchronized fun stopped() {
+    if (stop == null) stop = now()
+    lastText?.let { metrics["lastResponseAgeMs"] = clampMs(now()-it) }
+  }
+  @Synchronized fun transcript() {
+    lastText = now()
+    metrics.putIfAbsent("firstTextMs", clampMs(now()-origin))
+  }
+  @Synchronized fun audio(bytes: Long, processed: Double) {
+    metrics["submittedAudioMs"] = clampMs(bytes / 32)
+    if (processed > 0) {
+      metrics["processedAudioMs"] = clampMs(processed.toLong())
+      metrics["pendingAudioMs"] = clampMs(bytes / 32 - processed.toLong())
+    }
+  }
+  @Synchronized fun milestone(key: String) { if (frozen == null) metrics[key] = elapsed() }
+  @Synchronized fun partial() { metrics["partial"] = true }
+  @Synchronized fun transport(error: Throwable) {
+    if (!filePending || error !is PressayFileUpload.FileUploadFailure) return
+    error.status?.let { attempts.lastOrNull()?.put("httpStatus", it) }
+    attempts.lastOrNull()?.put("errorCategory", error.category)
+  }
+  private fun phase() {
+    val key = when (fileStep) {
+      FileStep.GRANT -> "grantMs"
+      FileStep.REQUEST -> "requestMs"
+      else -> null
+    }
+    if (key != null) attempts.lastOrNull()?.put(key, clampMs(now()-phaseStart))
+    phaseStart = now()
+  }
   private val connections = mutableListOf<Connection>()
   private var pendingConnection: Connection? = null
 
   @Synchronized fun connecting(provider: String) {
     if (frozen != null || provider !in ProviderAdapters.supportedProviderIds) return
+    metrics["provider"] = provider
     pendingConnection = Connection(provider, clampMs(now() - origin), 0, null, null)
   }
 
@@ -121,10 +160,12 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
     val fileAsrResult: FileResult?,
     val realtimeGrantWaitMs: Long? = null,
     val realtimeGrantAttempts: Int? = null,
-    val connections: List<Connection> = emptyList()
+    val connections: List<Connection> = emptyList(),
+    val runDiagnostics: Map<String, Any>? = null
   ) {
     /** Writes all nine contract fields; an unknown value is sent as JSON null. */
     fun putInto(body: JSONObject): JSONObject = body
+      .apply { runDiagnostics?.let { put("runDiagnostics", JSONObject(it)) } }
       .apply { if (connections.isNotEmpty()) put("speechTrace", JSONArray(connections.map { it.json() })) }
       .put("realtimeAsrResult", realtimeAsrResult?.wireValue ?: JSONObject.NULL)
       .put("realtimeAsrFailureStep", realtimeAsrFailureStep?.wireValue ?: JSONObject.NULL)
@@ -216,27 +257,37 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
   /** The realtime finish was issued: the wait runs until [reportFinish] or the terminal state. */
   @Synchronized fun beginFinish() {
     if (frozen != null) return
+    milestone("finishAtMs")
     finishStartedAt = now()
   }
 
   @Synchronized fun reportFinish(result: FinishResult) {
     val startedAt = finishStartedAt ?: return
     if (frozen != null) return
+    milestone("finishEndMs")
     finishWaitMs = clampMs(now() - startedAt)
     finishResult = result
     finishStartedAt = null
   }
 
   /** Automatic file recovery started; the wait counts from its preparation. */
-  @Synchronized fun beginFile() {
+  @Synchronized fun beginFile(manual: Boolean = false, racing: Boolean = false, quota: Boolean = false) {
     if (frozen != null) return
-    if (fileStartedAt == null) fileStartedAt = now()
+    if (filePending) return
+    metrics.putIfAbsent("trigger", if (quota) "quota" else if (racing) "race" else if (manual) "manual" else if (realtimeResult == RealtimeResult.INCOMPLETE) "incomplete" else "unavailable")
+    if (manual) metrics["retryCount"] = ++manualCount
+    if (attempts.size >= 12) attempts.removeAt(1)
+    attempts.add(mutableMapOf("atMs" to elapsed(), "manual" to manual))
+    fileStartedAt = now()
+    phaseStart = now()
     filePending = true
     fileStep = FileStep.PREPARE
   }
 
   @Synchronized fun reportFileStep(step: FileStep) {
     if (frozen != null || !filePending) return
+    if (step != fileStep) phase()
+    if (step == FileStep.REQUEST) metrics["fileProvider"] = "elevenlabs"
     fileStep = step
   }
 
@@ -244,6 +295,14 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
   @Synchronized fun reportFile(result: FileResult) {
     if (frozen != null || !filePending) return
     filePending = false
+    phase()
+    attempts.lastOrNull()?.apply {
+      put("durationMs", clampMs(now() - (fileStartedAt ?: now())))
+      put("step", fileStep.wireValue)
+      put("result", result.wireValue)
+    }
+    if (manualCount > 0 && result == FileResult.SUCCEEDED) metrics["retrySuccessCount"] = 1
+    if (fileResult != null) return
     fileWaitMs = clampMs(now() - (fileStartedAt ?: now()))
     fileResult = result
     fileFailureStep = if (result == FileResult.SUCCEEDED || result == FileResult.EMPTY) null else fileStep
@@ -259,6 +318,11 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
     if (finishStartedAt != null) reportFinish(FinishResult.CANCELLED)
     if (filePending) reportFile(FileResult.CANCELLED)
     endConnection("cancelled")
+    return snapshot().also { frozen = it }
+  }
+
+  @Synchronized fun snapshot(): Snapshot {
+    frozen?.let { return it }
     return Snapshot(
       realtimeResult,
       realtimeFailureStep,
@@ -269,8 +333,21 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
       fileResult,
       grantWaitMs,
       grantAttempts,
-      connections.toList()
-    ).also { frozen = it }
+      connections.toList(),
+      stop?.let {
+        metrics["schemaVersion"] = 1
+        metrics["terminalMs"] = elapsed()
+        if (attempts.isNotEmpty()) metrics["attempts"] = attempts.map { it.toMap() }
+        if (realtimeResult == RealtimeResult.INCOMPLETE) metrics["incompleteReason"] = "coverage"
+        metrics["winner"] = when {
+          metrics["partial"] == true -> "partial"
+          attempts.any { it["result"] == "succeeded" } -> "file"
+          realtimeResult == RealtimeResult.SUCCEEDED -> "realtime"
+          else -> "none"
+        }
+        metrics.toMap()
+      }
+    )
   }
 
   companion object {

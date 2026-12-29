@@ -10,6 +10,7 @@ import { historyStore } from '../storage/history-store.js';
 import type { RunOutcome } from '../voice/voice-delivery.js';
 
 interface VoiceHistoryContext {
+  readonly diagnostics?: unknown;
   readonly appName: string | null;
   readonly asrComplete: boolean;
   readonly ownerGuard: OwnerGuard | null;
@@ -20,13 +21,14 @@ interface VoiceHistoryContext {
 export function recordVoiceHistory(
   outcome: RunOutcome,
   status: HistoryEntry['status'],
-  { appName, asrComplete, ownerGuard, traceContext }: VoiceHistoryContext,
+  { appName, asrComplete, ownerGuard, traceContext, diagnostics }: VoiceHistoryContext,
 ): string | null {
   const entry: HistoryEntry = {
     // The authoritative ID of the historical entry is the run identity issued by the server; there is no state-fallback local key.
     id: outcome.serverRunId ?? outcome.runId ?? randomUUID(),
     ...(outcome.runId ? { recordingId: outcome.runId } : {}),
     status,
+    ...(diagnostics ? { diagnostics } : {}),
     ...(status === 'closed' ? { asrComplete } : {}),
     text: outcome.text,
     // The oral original should be written only when there is content; if it cannot be obtained, this field will be left empty.

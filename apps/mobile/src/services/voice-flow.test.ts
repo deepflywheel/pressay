@@ -2528,6 +2528,7 @@ describe('实时 / 文件 ASR 诊断（run 终态事件信封）', () => {
     await run.result;
 
     expect(run.asrDiagnostics).toEqual({
+      runDiagnostics: expect.objectContaining({ schemaVersion: 1, winner: 'realtime' }),
       realtimeAsrResult: 'succeeded',
       realtimeAsrFailureStep: null,
       asrFinishWaitMs: expect.any(Number),
@@ -2557,6 +2558,7 @@ describe('实时 / 文件 ASR 诊断（run 终态事件信封）', () => {
     await run.result;
 
     expect(run.asrDiagnostics).toEqual({
+      runDiagnostics: expect.objectContaining({ schemaVersion: 1, winner: 'file' }),
       realtimeAsrResult: 'rejected',
       realtimeAsrFailureStep: 'grant',
       fileAsrWaitMs: expect.any(Number),
@@ -2688,6 +2690,7 @@ describe('实时 / 文件 ASR 诊断（run 终态事件信封）', () => {
     await run.cancel();
 
     expect(run.asrDiagnostics).toEqual({
+      runDiagnostics: expect.objectContaining({ schemaVersion: 1, winner: 'none' }),
       realtimeAsrResult: 'cancelled',
       realtimeAsrFailureStep: 'stream',
     });

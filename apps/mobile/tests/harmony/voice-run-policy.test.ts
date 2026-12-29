@@ -92,6 +92,7 @@ describe('HarmonyOS voice run policy mirrors the contracts', () => {
     expect(FILE_ASR_STEPS).toEqual(shape.fileAsrFailureStep.unwrap().unwrap().options);
     expect(FILE_ASR_RESULTS).toEqual(shape.fileAsrResult.unwrap().unwrap().options);
     const mirrored: Required<ClientAsrDiagnostics> = {
+      runDiagnostics: { schemaVersion: 1 },
       realtimeAsrResult: null,
       realtimeAsrFailureStep: null,
       asrFinishWaitMs: null,
@@ -145,6 +146,30 @@ describe('AsrDiagnostics', () => {
     expect(d.freeze()).toMatchObject({
       realtimeAsrResult: 'succeeded',
       realtimeAsrFailureStep: null,
+    });
+  });
+
+  it('keeps the automatic failure and an independent manual retry', () => {
+    const c = clock();
+    const d = new AsrDiagnostics(c.now);
+    d.stopped();
+    d.beginFile(false, 'race');
+    d.reportFile('request');
+    c.advance(120);
+    d.reportFile('request', 'timeout');
+    d.beginFile(true, 'manual');
+    d.reportFile('request', 'succeeded');
+    expect(d.freeze()).toMatchObject({
+      fileAsrResult: 'timeout',
+      runDiagnostics: {
+        retryCount: 1,
+        retrySuccessCount: 1,
+        trigger: 'race',
+        attempts: [
+          { result: 'timeout', durationMs: 120, manual: false },
+          { result: 'succeeded', manual: true, atMs: 120 },
+        ],
+      },
     });
   });
 

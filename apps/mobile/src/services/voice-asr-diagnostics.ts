@@ -77,7 +77,9 @@ export function fileAsrFailureResult(
  * - a file win while the realtime ticket is still pending is a `timeout` at `grant`, not `superseded`, so a slow or
  *   stuck grant stays visible; `superseded` is only for a realtime branch that was already underway.
  */
+import { RunMetrics } from '@pressay/contracts';
 export class VoiceAsrDiagnostics {
+  readonly metrics = new RunMetrics();
   private diagnostics: ClientAsrDiagnostics = {
     realtimeAsrResult: 'not_attempted',
     realtimeAsrFailureStep: null,
@@ -176,6 +178,7 @@ export class VoiceAsrDiagnostics {
 
   /** Advance the file recovery to `step`, or record its final result there. The first final result wins. */
   reportFile(step: FileAsrStep, result?: FileAsrResult): void {
+    if (!this.frozen) this.metrics.report(step, result);
     if (this.frozen || !this.filePending || this.fileStartedAt === null) return;
     this.currentFileStep = step;
     if (result === undefined) return;
@@ -197,6 +200,10 @@ export class VoiceAsrDiagnostics {
     if (this.realtimePending) this.reportRealtime(this.step, 'cancelled');
     if (this.finishStartedAt !== null) this.reportFinish('cancelled');
     this.cancelFile();
+    const last = this.metrics.data.attempts?.at(-1);
+    if (last && !last.result) this.metrics.report(last.step ?? 'prepare', 'cancelled');
+    if (Object.keys(this.metrics.data).length > 1)
+      this.diagnostics.runDiagnostics = this.metrics.snapshot();
     const parsed = CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse(this.diagnostics);
     this.frozenSnapshot = parsed.success ? parsed.data : {};
     return parsed.success ? parsed.data : null;

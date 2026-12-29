@@ -702,6 +702,7 @@ export class RecordingStore extends EventEmitter {
         | 'state'
         | 'attemptRequestId'
         | 'abandonRequested'
+        | 'diagnostics'
       >
     >,
   ): RecordingManifest {

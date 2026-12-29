@@ -62,6 +62,7 @@ export const PATCHABLE_KEYS = [
   'recoveredText',
   'noSpeech',
   'cancelled',
+  'diagnostics',
   'abandonRequested',
   'historyId',
 ];

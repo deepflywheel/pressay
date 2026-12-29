@@ -908,3 +908,114 @@ describe('留存与清除', () => {
     expect(purges.rows).toEqual([{ object_key: feedbackAudioKey(feedbackId) }]);
   });
 });
+
+import { productRepository } from '../../src/data-access/product.repository.js';
+it('links events only for the submitting owner and excludes cancellations from health', async () => {
+  const eventId = randomUUID();
+  const runDiagnostics = {
+    schemaVersion: 1,
+    provider: 'soniox',
+    fileProvider: 'elevenlabs',
+    trigger: 'race',
+    winner: 'none',
+    attempts: [
+      {
+        atMs: 1000,
+        manual: false,
+        step: 'request',
+        result: 'error',
+        httpStatus: 503,
+        durationMs: 3022,
+      },
+    ],
+  } satisfies import('@pressay/contracts').RunDiagnostics;
+  const event = {
+    eventId,
+    platform: 'ios',
+    clientVersion: '1.9.0',
+    mode: 'dictation',
+    name: 'run_failed',
+    reason: 'unknown',
+    realtimeAsrResult: 'incomplete',
+    fileAsrResult: 'error',
+    fileAsrFailureStep: 'request',
+    startKeyPressedAt: new Date().toISOString(),
+    runDiagnostics,
+  } as const;
+  await productRepository.recordEvent(userId, event);
+  const payload = withEntry({
+    recordingId: eventId,
+    diagnostics: {
+      schemaVersion: 1,
+      runDiagnostics,
+      extensions: { futureMs: 45, token: 'abc', message: 'secret' },
+      transcript: 'secret',
+    },
+  });
+  expect((await submit(payload)).statusCode).toBe(200);
+  const detail = await feedbackRepository.detail(payload.feedbackId);
+  expect(detail?.entry.diagnostics?.extensions).toEqual({ futureMs: 45 });
+  expect(JSON.stringify(detail?.entry.diagnostics)).not.toContain('secret');
+  expect(detail?.linkedDiagnostics?.runDiagnostics).toMatchObject(runDiagnostics);
+  expect(detail?.linkedDiagnostics).not.toHaveProperty('email');
+  const other = withEntry({ recordingId: eventId });
+  expect((await submit(other, otherToken)).statusCode).toBe(200);
+  expect((await feedbackRepository.detail(other.feedbackId))?.linkedDiagnostics).toBeUndefined();
+  const copy = withEntry({ recordingId: randomUUID(), id: eventId });
+  expect((await submit(copy)).statusCode).toBe(200);
+  expect((await feedbackRepository.detail(copy.feedbackId))?.linkedDiagnostics).toBeUndefined();
+  const { reason, ...base } = event;
+  await productRepository.recordEvent(userId, {
+    ...base,
+    eventId: randomUUID(),
+    name: 'run_cancelled',
+  });
+  await productRepository.recordEvent(userId, {
+    ...base,
+    eventId: randomUUID(),
+    name: 'run_editable_inserted',
+    asrFinishResult: 'finalized',
+    asrFinishWaitMs: 1201,
+    realtimeAsrResult: 'succeeded',
+    fileAsrResult: 'cancelled',
+    stopKeyToDeliveryMs: 1670,
+    runDiagnostics: { ...runDiagnostics, winner: 'realtime' },
+  });
+  await productRepository.recordEvent(userId, {
+    ...base,
+    eventId: randomUUID(),
+    name: 'run_failed',
+    reason,
+    runDiagnostics: { ...runDiagnostics, retryCount: 2, retrySuccessCount: 1 },
+  });
+  const health = await productRepository.timingOverview(
+    new Date(0),
+    new Date(Date.now() + 60000),
+    '1.9.0',
+    'ios',
+    userId,
+  );
+  expect(health.providerHealth).toEqual([
+    expect.objectContaining({
+      provider: 'soniox',
+      fileProvider: 'elevenlabs',
+      runs: 3,
+      finishMs: [1201, 1201, 1201],
+      overSecond: 1,
+      fileAttempts: 2,
+      dualFailures: 2,
+      retries: 2,
+      retrySuccesses: 1,
+      deliveryMs: [1670, 1670, 1670],
+    }),
+  ]);
+});
+it('[feedback.safe-diagnostics] keeps the user feedback when a diagnostic snapshot is malformed or too large', async () => {
+  for (const diagnostics of ['garbage', { schemaVersion: 1, items: Array(257).fill(1) }]) {
+    const payload = withEntry({ diagnostics });
+    expect((await submit(payload)).statusCode).toBe(200);
+    const saved = await feedbackRepository.detail(payload.feedbackId);
+    expect(saved?.entry.diagnostics).toBeUndefined();
+    expect(saved?.message).toBe(payload.message.trim());
+  }
+});

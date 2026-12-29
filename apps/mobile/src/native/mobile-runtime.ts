@@ -335,7 +335,11 @@ function recordingNative(): RecordingNativeModule {
 }
 /** Native upload failure is separate from HTTP API error actions; only a clear refusal can result in a failed outcome. */
 export class FileTranscriptionError extends Error {
-  constructor(readonly outcome: 'rejected' | 'timeout' | 'unknown') {
+  constructor(
+    readonly outcome: 'rejected' | 'timeout' | 'unknown',
+    readonly category?: import('@pressay/contracts').DiagnosticAttempt['errorCategory'],
+    readonly httpStatus?: number,
+  ) {
     super('File transcription unavailable');
   }
 }
@@ -395,6 +399,36 @@ export const mobileRecordings = {
     } catch (error) {
       // A bridge may drop a custom `code` and keep only the message (RNOH ArkTS modules): accept either.
       const reason = error as { code?: string; message?: string } | null;
+      const code = reason?.code ?? reason?.message ?? '';
+      const status = Number(/^file_http_([1-5][0-9]{2})$/.exec(code)?.[1]);
+      if (status)
+        throw new FileTranscriptionError(
+          [400, 401, 403, 413, 415, 422, 429].includes(status) ? 'rejected' : 'unknown',
+          status === 429
+            ? 'rate_limited'
+            : status === 401 || status === 403
+              ? 'authentication'
+              : status >= 500
+                ? 'provider_unavailable'
+                : status === 413 || status === 415 || status === 422
+                  ? 'invalid_audio'
+                  : 'rejected',
+          status,
+        );
+      for (const category of [
+        'dns',
+        'connect',
+        'tls',
+        'offline',
+        'timeout',
+        'invalid_response',
+        'cancelled',
+      ] as const)
+        if (code === 'file_' + category)
+          throw new FileTranscriptionError(
+            category === 'timeout' ? 'timeout' : 'unknown',
+            category,
+          );
       throw new FileTranscriptionError(
         NATIVE_FILE_OUTCOMES[reason?.code ?? ''] ??
           NATIVE_FILE_OUTCOMES[reason?.message ?? ''] ??

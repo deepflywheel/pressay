@@ -949,3 +949,30 @@ it('删除失败时错误留在确认框内、行与抽屉都还在，可直接�
   // The deleted feedback has been processed, and the number of unprocessed feedbacks remains unchanged.
   expect(openCount()).toBe('3');
 });
+
+it('exports only diagnostic evidence and orders the race by stop offset', async () => {
+  const user = userEvent.setup();
+  const row = summary(1);
+  vi.spyOn(adminApi, 'feedbackList').mockResolvedValue(page([row]));
+  vi.spyOn(adminApi, 'feedback').mockResolvedValue(
+    detail(row, {
+      linkedDiagnostics: {
+        schemaVersion: 1,
+        runDiagnostics: {
+          schemaVersion: 1,
+          slowNoticeMs: 2000,
+          attempts: [{ manual: false, atMs: 1000, durationMs: 3022, result: 'error' }],
+        },
+      },
+    }),
+  );
+  render(<Host />);
+  const dialog = await openDetail(user);
+  await user.click(await within(dialog).findByText('Run diagnostics'));
+  const panel = dialog.querySelector('details.run-report')!;
+  const report = JSON.parse(panel.querySelector('pre')!.textContent!);
+  expect(report.timeline.map((x: { atMs: number }) => x.atMs)).toEqual([0, 1000, 2000, 4022]);
+  expect(panel.textContent).not.toContain(row.email);
+  expect(panel.textContent).not.toContain(row.message);
+  expect(within(dialog).getByText('Download JSON')).toBeTruthy();
+});

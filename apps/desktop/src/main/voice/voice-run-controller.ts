@@ -288,6 +288,10 @@ class VoiceRunController {
 
   private beginFileAsr(): void {
     this.fileNetworkFailureRunId = null;
+    this.asrDiagnostics.metrics.begin(
+      Boolean(this.manualRun),
+      this.quotaBackupRun ? 'quota' : 'unavailable',
+    );
     this.asrDiagnostics.beginFile(this.state.runId);
   }
 
@@ -301,6 +305,40 @@ class VoiceRunController {
         isTerminalRunPhase(this.state.phase)
       )
         return;
+      const metrics = this.asrDiagnostics.metrics;
+      const pending = metrics.data.attempts?.at(-1);
+      if (
+        pending &&
+        !pending.result &&
+        pending.step === 'request' &&
+        (args[1] || args[0] === 'complete')
+      ) {
+        const row = latestAttempt(runId, 'file_request')?.row;
+        const code = row?.status;
+        if (row?.provider) metrics.data.fileProvider = row.provider;
+        metrics.transport(
+          code === 429
+            ? 'rate_limited'
+            : code === 401 || code === 403
+              ? 'authentication'
+              : code && code >= 500
+                ? 'provider_unavailable'
+                : code && code >= 400
+                  ? 'rejected'
+                  : row?.error === 'ENOTFOUND' || row?.error === 'EAI_AGAIN'
+                    ? 'dns'
+                    : row?.error === 'tls_error'
+                      ? 'tls'
+                      : args[1] === 'timeout'
+                        ? 'timeout'
+                        : args[1] === 'cancelled'
+                          ? 'cancelled'
+                          : row?.error
+                            ? 'unknown'
+                            : undefined,
+          code,
+        );
+      }
       this.asrDiagnostics.reportFile(...args);
       if (args[1] === 'recording_invalid' || args[1] === 'recording_empty')
         this.invalidRecordingRun = runId;
@@ -1476,6 +1514,7 @@ class VoiceRunController {
   ): VoiceChannelTicket {
     this.latestServerRunId = serverRunId;
     this.activeProvider = providerGrant.provider;
+    this.asrDiagnostics.metrics.connect(providerGrant.provider);
     speechStreamHost.stageGrant(runId, providerGrant);
     const config = this.buildRunConfig(flow);
     return {
@@ -1608,6 +1647,7 @@ class VoiceRunController {
     this.clearRefineTimer();
     const accepted = await new Promise<boolean>((resolve) => {
       this.retryDecision = resolve;
+      this.asrDiagnostics.metrics.data.retryOfferedMs = this.asrDiagnostics.metrics.elapsed();
       desktopNotifications.showSpeechRetry(false, recordingStore.isTransient(runId), (retry) => {
         if (this.retryDecision !== resolve) return;
         if (!retry) {
@@ -1819,6 +1859,7 @@ class VoiceRunController {
         pressedAt: this.stopPressAt ?? performance.now(),
       };
     }
+    this.asrDiagnostics.metrics.stopAt(this.stopPressAt ?? performance.now());
     this.stopPressAt = null;
     this.clearCaptureDeadline();
     // The authorization range for this run is from `T_press` to the stop event this time: the starting point comes from the last press in the previous run.
@@ -2214,6 +2255,17 @@ class VoiceRunController {
     }
     if (diagnostic.event === 'file_asr_started') {
       if (this.state.confirmed) {
+        const metrics = this.asrDiagnostics.metrics;
+        metrics.data.trigger ??= this.quotaBackupRun
+          ? 'quota'
+          : diagnostic.trigger === 'race'
+            ? 'race'
+            : diagnostic.trigger === 'gap'
+              ? 'incomplete'
+              : diagnostic.trigger === 'lag'
+                ? 'backlog'
+                : 'unavailable';
+        if (diagnostic.pendingMs != null) metrics.data.pendingAudioMs = diagnostic.pendingMs;
         this.beginFileAsr();
         startAttempt(runId, 'file_prepare')?.mark({
           trigger: this.quotaBackupRun ? 'quota' : diagnostic.trigger,
@@ -2252,6 +2304,8 @@ class VoiceRunController {
         },
       });
     } else if (diagnostic.event === 'result_ready') {
+      this.asrDiagnostics.metrics.data.partial = diagnostic.coverage === 'partial';
+      this.asrDiagnostics.metrics.data.refinementEndMs = this.asrDiagnostics.metrics.elapsed();
       if (diagnostic.coverage === 'partial')
         desktopNotifications.notePartialDelivery(this.inputMode === 'translation');
       logger.event('info', {
@@ -3213,7 +3267,32 @@ class VoiceRunController {
     const textAttempt = latestAttempt(runId, 'text');
     if (textAttempt?.row.readyMs !== undefined)
       textAttempt.end(name === 'run_cancelled' ? 'cancelled' : undefined);
-    const asrDiagnostics = { ...this.asrDiagnostics.freeze(), ...freezeSpeechTrace(runId) };
+    const metrics = this.asrDiagnostics.metrics;
+    const frozen = this.asrDiagnostics.freeze();
+    const trace = freezeSpeechTrace(runId);
+    const rt = trace.speechTrace?.filter((a) => a.kind === 'realtime').at(-1);
+    const file = trace.speechTrace?.filter((a) => a.kind === 'file_request').at(-1);
+    if (rt?.provider) metrics.data.provider = rt.provider;
+    if (rt?.readyMs != null) metrics.data.connectMs = rt.readyMs;
+    if (rt?.processedMs != null) metrics.data.processedAudioMs = rt.processedMs;
+    if (file?.provider) metrics.data.fileProvider = file.provider;
+    if (frozen.realtimeAsrResult === 'incomplete')
+      metrics.data.incompleteReason =
+        metrics.data.trigger === 'backlog'
+          ? 'backlog'
+          : metrics.data.trigger === 'incomplete'
+            ? 'known_gap'
+            : 'coverage';
+    metrics.data.winner = metrics.data.partial
+      ? 'partial'
+      : metrics.data.attempts?.some((a) => a.result === 'succeeded')
+        ? 'file'
+        : frozen.realtimeAsrResult === 'succeeded'
+          ? 'realtime'
+          : 'none';
+    if (finalTiming?.stopSentAt != null)
+      metrics.data.refinementStartMs = metrics.elapsed(finalTiming.stopSentAt);
+    const asrDiagnostics = { ...frozen, ...trace, runDiagnostics: metrics.snapshot() };
     const audioDurationMs = recordingStore.audioDurationMs(runId);
     const delivery = pendingDelivery ? await pendingDelivery : null;
     if (delivery?.outcome === 'aborted') return;
@@ -3227,6 +3306,16 @@ class VoiceRunController {
         ? Math.min(2147483647, Math.max(0, Math.round(at - timing.pressedAt)))
         : null;
     if (!ownerGuard.valid()) return;
+    if (at !== null && asrDiagnostics.runDiagnostics)
+      asrDiagnostics.runDiagnostics.terminalMs = metrics.elapsed(at);
+    try {
+      if (recordingStore.get(runId) && !recordingStore.isTransient(runId))
+        recordingStore.update(runId, {
+          diagnostics: { schemaVersion: 1, ...asrDiagnostics, stopKeyToDeliveryMs },
+        });
+    } catch {
+      /* Diagnostic persistence never changes delivery. */
+    }
     const platform = process.platform === 'win32' ? 'windows' : 'macos';
     const body = {
       // All closure paths reuse the run UUID; late callbacks cannot result in a second final state.
@@ -3282,8 +3371,10 @@ class VoiceRunController {
           this.state.runId === runId &&
           this.state.confirmed &&
           this.state.phase === 'refining'
-        )
+        ) {
+          this.asrDiagnostics.metrics.data.slowNoticeMs = this.asrDiagnostics.metrics.elapsed();
           desktopNotifications.noteSpeechFallback(this.quotaBackupRun);
+        }
       },
       Math.max(0, Math.ceil(start + SPEECH_FALLBACK.waitNoticeMs - armedAt)),
     );
@@ -3448,6 +3539,7 @@ class VoiceRunController {
   ): string | null {
     if (outcome.practiceId || this.practice.ownsRun(outcome.runId)) return null;
     return recordVoiceHistory(outcome, status, {
+      diagnostics: { schemaVersion: 1, ...this.asrDiagnostics.snapshot() },
       appName,
       asrComplete:
         this.finalTiming?.runId === outcome.runId && this.finalTiming.asrFinishedAt !== null,

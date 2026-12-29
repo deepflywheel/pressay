@@ -1,3 +1,4 @@
+import { RUN_DIAGNOSTICS_SCHEMA } from '../../common/run-diagnostics.js';
 import { z } from 'zod';
 import { FEATURE_FLAG_SNAPSHOT_SCHEMA } from './feature-flags.contract.js';
 import {
@@ -86,6 +87,7 @@ export const ADMIN_TIMING_CALL_SCHEMA = z.object({
 
 export const ADMIN_TIMING_DETAIL_SCHEMA = z.object({
   ...CLIENT_ASR_DIAGNOSTIC_FIELDS,
+  runDiagnostics: RUN_DIAGNOSTICS_SCHEMA.optional().catch(undefined),
   // Event ingestion rejects unexpected fields. Older admin clients ignore added milestones.
   speechTrace: z.array(SPEECH_ATTEMPT_SCHEMA.strip()).min(1).max(16).nullable().optional(),
   clientEventId: z.guid(),
@@ -176,7 +178,36 @@ export const ADMIN_TIMING_QUERY_SCHEMA = z
   .strict();
 export type AdminTimingQuery = z.infer<typeof ADMIN_TIMING_QUERY_SCHEMA>;
 
+const healthCount = z.number().int().nonnegative();
+const healthTimes = z.array(healthCount).nullable();
 export const ADMIN_OVERVIEW_RESPONSE_SCHEMA = z.object({
+  providerHealth: z
+    .array(
+      z.object({
+        platform: z.string(),
+        version: z.string(),
+        provider: z.string(),
+        fileProvider: z.string(),
+        runs: healthCount,
+        finishSamples: healthCount,
+        finishMs: healthTimes,
+        overSecond: healthCount,
+        deliveryMs: healthTimes,
+        deliverySamples: healthCount,
+        realtimeAttempts: healthCount,
+        realtimeFailures: healthCount,
+        fileAttempts: healthCount,
+        fileFailures: healthCount,
+        races: healthCount,
+        fileWins: healthCount,
+        dualFailures: healthCount,
+        partialDeliveries: healthCount,
+        retries: healthCount,
+        retrySuccesses: healthCount,
+        diagnosed: healthCount,
+      }),
+    )
+    .optional(),
   totalUsers: z.number().int().nonnegative(),
   activeUsersLast7Days: z.number().int().nonnegative(),
   runsThisPeriod: z.number().int().nonnegative(),
