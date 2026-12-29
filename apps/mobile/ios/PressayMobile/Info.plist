@@ -59,6 +59,8 @@
 	  And what users see is always that one .lproj file, so the drift won't be noticed by anyone.
 	  CFBundleDevelopmentRegion is set to en, and en.lproj is fully populated. The placeholder values here will not be displayed on the screen.
 	-->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save the WeChat community QR code to your photos so you can scan it in WeChat.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Localized in InfoPlist.strings</string>
 	<key>UIApplicationSceneManifest</key>

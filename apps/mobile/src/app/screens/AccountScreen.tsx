@@ -1,4 +1,5 @@
 import React from 'react';
+import { ContactSheet } from './ContactSheet';
 import { useMobileUpdate } from '../../ui/use-mobile-update';
 import { useTheme } from '../../ui/theme';
 import { StyleSheet, View } from 'react-native';
@@ -19,6 +20,7 @@ export type DetailPage = 'settings' | 'about' | 'account-settings' | 'practice';
 
 export function AccountScreen({ open }: { open(page: DetailPage): void }): React.JSX.Element {
   const { state, stats, avatarUri } = useApp();
+  const [contact, setContact] = React.useState(false);
   const locale = useLocale();
   const { offer } = useMobileUpdate();
   const theme = useTheme();
@@ -74,14 +76,9 @@ export function AccountScreen({ open }: { open(page: DetailPage): void }): React
           onPress={() => void openUrl(localizedWebUrl(locale, '/updates'))}
           title="mobile.account.release_notes"
         />
-        {/* Same as Typeless: Do not open emails, instead open the website of the current interface language in the browser. */}
-        <Row
-          external
-          icon="mail"
-          onPress={() => void openUrl(localizedWebUrl(locale, '/contact'))}
-          title="mobile.account.contact"
-        />
+        <Row icon="mail" onPress={() => setContact(true)} title="mobile.account.contact" />
       </Card>
+      <ContactSheet visible={contact} onClose={() => setContact(false)} />
     </Screen>
   );
 }

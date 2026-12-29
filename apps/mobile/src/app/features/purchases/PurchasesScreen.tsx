@@ -1,3 +1,4 @@
+import { ContactSheet } from '../../screens/ContactSheet';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { Checkbox, ControlField, Description, Label, Surface } from 'heroui-native';
@@ -43,6 +44,7 @@ export function PurchasesScreen({
   const { state, adjudicateSessionError } = useApp();
   const snapshot = useSyncExternalStore(storePurchases.subscribe, storePurchases.getSnapshot);
   const locale = useLocale();
+  const [contact, setContact] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [acceptedQuote, setAcceptedQuote] = useState<string | null>(null);
   const [replacementId, setReplacementId] = useState<string | null>(null);
@@ -240,8 +242,9 @@ export function PurchasesScreen({
           <Button
             label="mobile.account.contact"
             variant="tertiary"
-            onPress={() => open(localizedWebUrl(locale, '/contact'))}
+            onPress={() => setContact(true)}
           />
+          <ContactSheet visible={contact} onClose={() => setContact(false)} />
         </BillingNotice>
       );
     if (snapshot.status === 'empty')

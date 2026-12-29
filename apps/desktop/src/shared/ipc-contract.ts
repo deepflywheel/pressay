@@ -659,6 +659,7 @@ export interface DesktopBridge {
     getPlatform(): string;
     getVersion(): Promise<string>;
     restart(): Promise<void>;
+    copyCommunityCode(png: string): Promise<void>;
     openExternal(url: string): Promise<void>;
     quit(): Promise<void>;
   };

@@ -907,7 +907,8 @@ describe('PurchasesScreen', () => {
     act(() => button(renderer.root, 'Account Settings').props.onPress());
     expect(openAccount).toHaveBeenCalledOnce();
     await act(async () => button(renderer.root, 'Contact us').props.onPress());
-    expect(probes.open).toHaveBeenCalledWith('https://pressay.ai/en/contact/');
+    expect(probes.open).not.toHaveBeenCalled();
+    expect(button(renderer.root, 'Copy email address')).toBeDefined();
     expect(probes.restore).not.toHaveBeenCalled();
     expect(probes.buy).not.toHaveBeenCalled();
     act(() => renderer.unmount());

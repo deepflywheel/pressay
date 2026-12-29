@@ -18,6 +18,8 @@ import inputMethod from '@ohos.inputMethod';
 import pasteboard from '@ohos.pasteboard';
 import util from '@ohos.util';
 import { rcp } from '@kit.RemoteCommunicationKit';
+import { fileIo as fs, fileUri } from '@kit.CoreFileKit';
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { PressayStore } from './PressayStore';
@@ -532,6 +534,44 @@ export class PressayMobileRuntimeModule extends TurboModule {
     const cjk = text.match(/[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/g)?.length ?? 0;
     const rest = text.replace(/[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/g, ' ').trim();
     return cjk + (rest ? rest.split(/\s+/).length : 0);
+  }
+
+  async saveCommunityCode(png: string): Promise<void> {
+    const context = this.ctx.uiAbilityContext;
+    const path = context.cacheDir + '/pressay-wechat.png';
+    const bytes = new util.Base64Helper().decodeSync(png);
+    const source = fs.openSync(
+      path,
+      fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC,
+    );
+    try {
+      fs.writeSync(source.fd, bytes.buffer);
+    } finally {
+      fs.closeSync(source);
+    }
+    const helper = photoAccessHelper.getPhotoAccessHelper(context);
+    try {
+      const targets = await helper.showAssetsCreationDialog(
+        [fileUri.getUriFromPath(path)],
+        [
+          {
+            title: 'Pressay-WeChat',
+            fileNameExtension: 'png',
+            photoType: photoAccessHelper.PhotoType.IMAGE,
+          },
+        ],
+      );
+      if (!targets[0]) throw new Error('Photo creation cancelled');
+      const target = fs.openSync(targets[0], fs.OpenMode.WRITE_ONLY);
+      try {
+        fs.writeSync(target.fd, bytes.buffer);
+      } finally {
+        fs.closeSync(target);
+      }
+    } finally {
+      fs.unlinkSync(path);
+      await helper.release();
+    }
   }
 
   async copyText(text: string): Promise<void> {

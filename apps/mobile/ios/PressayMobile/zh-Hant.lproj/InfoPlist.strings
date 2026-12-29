@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Pressay";
+"NSPhotoLibraryAddUsageDescription" = "將微信交流群 QR Code 儲存到相簿，方便你在微信中辨識。";
 "NSMicrophoneUsageDescription" = "Pressay 僅在你主動發起語音輸入時使用麥克風；閒置時不讀取、儲存、轉寫或傳送音訊。";

@@ -59,6 +59,7 @@ const bridge: DesktopBridge = {
     getPlatform: () => process.platform,
     getVersion: () => ipcRenderer.invoke('app:get-version'),
     restart: () => ipcRenderer.invoke('app:restart'),
+    copyCommunityCode: (png) => ipcRenderer.invoke('app:copy-community-code', png),
     openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
     quit: () => ipcRenderer.invoke('app:quit'),
   },
