@@ -2555,8 +2555,7 @@ function fileFailureResult(error: unknown, cancelled: boolean): FileAsrResult {
   if (error instanceof FileAttemptError) return error.result;
   const code = (error as { code?: unknown })?.code;
   const message = String((error as Error)?.message ?? '');
-  if (code === HTTP_TIMEOUT_CODE || code === 'file_timeout' || message === 'file_timeout')
-    return 'timeout';
+  if (code === HTTP_TIMEOUT_CODE || message === 'file_timeout') return 'timeout';
   if (message === 'file_rejected' || /^http_(401|403|429)$/.test(message)) return 'rejected';
   if (message === 'recording_unavailable') return 'cancelled';
   if (/^http_\d+$/.test(message) || message === 'grant_unavailable') return 'unavailable';
