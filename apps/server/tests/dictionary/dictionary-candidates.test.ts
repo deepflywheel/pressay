@@ -199,7 +199,7 @@ describe('POST /v1/dictionary/candidates', () => {
 
   it('模型判定结果经不变式收敛后返回', async () => {
     completeMock.mockResolvedValue(
-      '[{"word":"共和国","heardAs":"共和过"},{"word":"普瑞赛","heardAs":"普瑞塞"},{"word":"开会记录","heardAs":"开会纪录"}]',
+      '[{"word":"共和国","heardAs":"共和过","kind":"common"},{"word":"普瑞赛","heardAs":"普瑞塞","kind":"name"},{"word":"开会记录","heardAs":"开会纪录","kind":"term"}]',
     );
     const app = buildApp();
     const response = await app.inject({
@@ -210,10 +210,7 @@ describe('POST /v1/dictionary/candidates', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      candidates: [
-        { word: '共和国', heardAs: '共和过' },
-        { word: '普瑞赛', heardAs: '普瑞塞' },
-      ],
+      candidates: [{ word: '普瑞赛', heardAs: '普瑞塞' }],
     });
     // Application should be used only within requests: The user segment of Prompt should be included in the request, and no copies should be retained otherwise.
     const user = completeMock.mock.calls[0]?.[0].messages.find(
@@ -222,6 +219,42 @@ describe('POST /v1/dictionary/candidates', () => {
 
     expect(user?.content).toContain('Notes');
     await app.close();
+  });
+
+  it.each([
+    ['明天约小王', '明天约小李', '明天', '小王'],
+    ['星蓝和月白', '星澜和月柏', '月柏', '星蓝'],
+    ['请用 pressay', '请用 Pressay', 'Pressay', 'pressay'],
+    ['请用 Ｐressay', '请用 Pressay', 'Pressay', 'Ｐressay'],
+    ['用 App-Store', '用 AppStore', 'AppStore', 'App-Store'],
+    ['用 App  Store', '用 App Store', 'App Store', 'App  Store'],
+    ['请用星蓝', '请用星澜', '开会记录', '星蓝'],
+    ['请用星蓝', '请用星澜', '星澜', '请用星蓝'],
+  ])(
+    '[dictionary.aligned-correction] rejects mismatched pairs %s -> %s (%s)',
+    async (insertedText, after, word, heardAs) => {
+      completeMock.mockResolvedValue(JSON.stringify([{ word, heardAs, kind: 'name' }]));
+      expect(
+        await extractLexemes({
+          insertedText,
+          before: { fullFieldContent: '开会记录：' + insertedText },
+          after: { fullFieldContent: '开会记录：' + after },
+        }),
+      ).toEqual([]);
+    },
+  );
+
+  it('skips a missing or ambiguous insertion before inference', async () => {
+    for (const field of ['other', '星蓝 星蓝']) {
+      expect(
+        await extractLexemes({
+          insertedText: '星蓝',
+          before: { fullFieldContent: field },
+          after: { fullFieldContent: '星澜' },
+        }),
+      ).toEqual([]);
+    }
+    expect(completeMock).not.toHaveBeenCalled();
   });
 
   it('[dictionary.no-candidates-is-empty-array] 抽不出词返回空数组而不是错误', async () => {

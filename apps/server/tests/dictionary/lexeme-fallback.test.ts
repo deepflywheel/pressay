@@ -17,7 +17,7 @@ const observation = {
   before: { fullFieldContent: '我们用 cloud code 写代码' },
   after: { fullFieldContent: '我们用 Claude Code 写代码' },
 };
-const LEARNED = '[{"word":"Claude Code","heardAs":"cloud code"}]';
+const LEARNED = '[{"kind":"name","word":"Claude Code","heardAs":"cloud code"}]';
 const usage = { inputTokens: 40, outputTokens: 8 };
 
 const answering = (model: string, text: string) =>
@@ -126,7 +126,7 @@ describe('写后学词按编号依次回退', () => {
   });
 
   it('给出候选但全部未通过不变式时换下一路；保留任一条即算成功', async () => {
-    const fabricated = '[{"word":"Claude Desktop","heardAs":"cloud code"}]';
+    const fabricated = '[{"kind":"name","word":"Claude Desktop","heardAs":"cloud code"}]';
     const qwen = answering('qwen', LEARNED);
 
     await expect(
@@ -134,7 +134,7 @@ describe('写后学词按编号依次回退', () => {
     ).resolves.toEqual([{ word: 'Claude Code', heardAs: 'cloud code' }]);
     expect(qwen.requests).toHaveLength(1);
 
-    const partial = `[{"word":"Claude Desktop","heardAs":"cloud code"},${LEARNED.slice(1)}`;
+    const partial = `[{"kind":"name","word":"Claude Desktop","heardAs":"cloud code"},${LEARNED.slice(1)}`;
     const untouched = answering('qwen', LEARNED);
 
     await expect(

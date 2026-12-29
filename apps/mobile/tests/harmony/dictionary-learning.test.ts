@@ -21,6 +21,8 @@ it('merges a mixed keyboard batch, cancels it once and isolates owners', async (
       return true;
     },
   });
+  expect(store.appendLearned(owner, [{ word: 'Pressay', heardAs: 'ｐｒｅｓｓａｙ' }])).toEqual([]);
+  expect(log).toBe('');
   const first = { word: 'Pressay', heardAs: 'Press say' };
   expect(store.appendLearned(owner, [first])).toHaveLength(1);
   expect(store.appendLearned(owner, [first])).toHaveLength(0);

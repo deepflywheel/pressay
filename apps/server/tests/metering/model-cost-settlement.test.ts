@@ -358,7 +358,7 @@ it.each(['success', 'empty', 'failure', 'unchanged'] as const)(
       respond: () => {
         if (outcome === 'failure') throw new Error('upstream');
         return {
-          text: outcome === 'empty' ? '[]' : '[{"word":"普瑞赛","heardAs":"普瑞塞"}]',
+          text: outcome === 'empty' ? '[]' : '[{"kind":"name","word":"普瑞赛","heardAs":"普瑞塞"}]',
           usage,
         };
       },

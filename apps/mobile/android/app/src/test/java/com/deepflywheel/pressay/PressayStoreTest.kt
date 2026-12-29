@@ -19,6 +19,7 @@ import org.junit.rules.TemporaryFolder
 class PressayStoreTest {
   @Test fun learningUndoFiltersPendingTermsAndPreservesExistingReadings() {
     val entries = PressayLearning.entries(null, null)
+    assertNull(PressayLearning.prepare(entries, "Pressay", "ｐｒｅｓｓａｙ"))
     val first = PressayLearning.prepare(entries, "Pressay", "Press say")!!
     assertNull(PressayLearning.prepare(entries, "PRESSAY", "press SAY"))
     val second = PressayLearning.prepare(entries, "Pressay", "Press way")!!

@@ -30,6 +30,7 @@ private func pictureInPictureContentType(of adapter: NSObject, selectorName: Str
 final class PressayNativeSemanticsTests: XCTestCase {
   func testLearningUndoGuardsAndDuplicateReadings() throws {
     var entries: [String: KeyboardLearning.Entry] = [:]
+    XCTAssertNil(KeyboardLearning.prepare("Pressay", "ｐｒｅｓｓａｙ", entries: &entries))
     let first = try XCTUnwrap(KeyboardLearning.prepare("Pressay", "Press say", entries: &entries))
     XCTAssertNil(KeyboardLearning.prepare("PRESSAY", "press SAY", entries: &entries))
     let second = try XCTUnwrap(KeyboardLearning.prepare("Pressay", "Press way", entries: &entries))

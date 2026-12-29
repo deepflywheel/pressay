@@ -397,6 +397,10 @@ describe('观察窗学词', () => {
     dictionaryStore.learn([{ word: 'Pressay', heardAs: 'Press way' }]);
     expect(undo()).toBe(false);
   });
+  it('ignores case and compatibility-only changes from older servers', () => {
+    expect(dictionaryStore.learn([{ word: 'Pressay', heardAs: 'ｐｒｅｓｓａｙ' }])).toEqual([]);
+    expect(dictionaryStore.list()).toEqual([]);
+  });
   it('学到的词来源为 learned、带上被替换掉的误听形；已有的词只补误听形', () => {
     dictionaryStore.add('普瑞赛');
     const learned = dictionaryStore.learn([
