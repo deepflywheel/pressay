@@ -1,4 +1,5 @@
 import { removeHistoryEntry } from '../voice/remove-history-entry.js';
+import { SUPPORT_MAILTO } from '../../shared/contact.js';
 import { APP_VERSION } from '../app-version.js';
 import type { CapsulePresentation, CaptureState } from '../../shared/ipc-contract.js';
 import { DICTIONARY_CAPACITY, DICTIONARY_MANUAL_TERM_MAX_LENGTH } from '@pressay/contracts';
@@ -52,7 +53,7 @@ export function registerIpcHandlers(onSignedIn?: () => void): void {
     app.exit(0);
   });
   handle('app:open-external', (_event, url: string) => {
-    if (url.startsWith('https://') || url.startsWith('http://'))
+    if (url === SUPPORT_MAILTO || url.startsWith('https://') || url.startsWith('http://'))
       return hostGateway.openExternal(url);
     return undefined;
   });

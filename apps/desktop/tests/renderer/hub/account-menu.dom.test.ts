@@ -88,7 +88,7 @@ it.each([
 ] as const)('点击「%s」收起菜单并只打开对应的 %s 分区', async (label, section) => {
   await render();
   await click(trigger());
-  expect(menu()?.querySelectorAll('[role="menuitem"]')).toHaveLength(5);
+  expect(menu()?.querySelectorAll('[role="menuitem"]')).toHaveLength(6);
   await click(findAction(menu()!, label));
   expect(menu()).toBeNull();
   expect(dialog()).toBeNull();
@@ -192,4 +192,19 @@ it('marks About only when the update can be installed', async () => {
   expect(about.querySelector('[role="img"]')).not.toBeNull();
   await click(about);
   expect(onOpen).toHaveBeenCalledExactlyOnceWith('about');
+});
+
+it('opens Contact between Help and About without entering settings', async () => {
+  await render();
+  await click(trigger());
+  const items = [...menu()!.querySelectorAll('[role="menuitem"]')];
+  expect(items.slice(2, 5).map((item) => item.getAttribute('aria-label'))).toEqual([
+    '帮助',
+    '联系我们',
+    '关于 Pressay',
+  ]);
+  await click(findAction(menu()!, '联系我们'));
+  expect(menu()).toBeNull();
+  expect(dialog()?.getAttribute('data-testid')).toBe('contact-dialog');
+  expect(onOpen).not.toHaveBeenCalled();
 });

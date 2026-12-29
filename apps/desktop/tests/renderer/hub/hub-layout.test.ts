@@ -797,7 +797,10 @@ describe('Hub 信息架构', () => {
     expect([...order].sort((left, right) => left - right)).toEqual(order);
     expect(helpSource).toContain('bridge().windows.openOnboarding()');
     expect(helpSource).toContain("open('/help')");
-    expect(helpSource).toContain("open('/contact')");
+    expect(helpSource).not.toContain("open('/contact')");
+    expect(helpSource).toContain('<ContactDialog');
+    expect(accountMenuSource).toContain('<ContactDialog');
+    expect(accountMenuSource).toMatch(/\['help',[\s\S]*\['contact',[\s\S]*\['about',/u);
     expect(helpSource).not.toContain('/updates');
     expect(helpSource).toContain('window.open(localizedWebUrl(locale, path))');
   });
