@@ -53,6 +53,7 @@ export const SERVER_PRODUCTION_DEPENDENCY_ROLES = {
   '@fastify/cors': 'server-framework',
   '@fastify/websocket': 'server-framework',
   '@pressay/contracts': 'in-process',
+  diff: 'in-process',
   fastify: 'server-framework',
   pg: 'database-egress',
   semver: 'in-process',
