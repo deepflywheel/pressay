@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { ContactDialog } from '../contact-dialog.js';
+import { useState, type ReactNode } from 'react';
 
 import { localizedWebUrl } from '../../../shared/i18n.js';
+import { ChevronRightIcon } from '../../shared/icons.js';
 import { ShortcutKeys } from '../../shared/shortcut-keys.js';
 import { defaultSettingsView } from '../../shared/settings-view.js';
 import { bridge, useBridgeState } from '../../shared/bridge.js';
@@ -11,6 +13,7 @@ import { LinkRow, PillButton } from './controls.js';
 
 /** Keep the setup guide accessible alongside support resources. */
 export function HelpPane(): ReactNode {
+  const [contact, setContact] = useState(false);
   const { locale, t } = useDesktopLocalization();
   const { device } = useBridgeState(
     (api) => api.settings.get(),
@@ -34,8 +37,13 @@ export function HelpPane(): ReactNode {
           <PillButton label="开始" onClick={() => void bridge().windows.openOnboarding()} />
         </SettingRow>
         <LinkRow title="帮助中心" onOpen={open('/help')} />
-        <LinkRow title={t('help.contact_us')} onOpen={open('/contact')} />
+        <LinkRow
+          title={t('help.contact_us')}
+          icon={ChevronRightIcon}
+          onOpen={() => setContact(true)}
+        />
       </SettingSection>
+      <ContactDialog open={contact} onClose={() => setContact(false)} />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { bridge } from '../shared/bridge.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 import {
   ChevronUpIcon,
+  CommentsIcon,
   GearIcon,
   HelpIcon,
   InfoIcon,
@@ -13,6 +14,7 @@ import {
   UserIcon,
 } from '../shared/icons.js';
 import type { SettingsSection } from './settings/dialog.js';
+import { ContactDialog } from './contact-dialog.js';
 import { SignOutDialog } from './settings/sign-out-dialog.js';
 import { PlanBadge } from './plan-badge.js';
 import './account-menu.css';
@@ -27,6 +29,7 @@ export function AccountMenu({
   onOpen(section: SettingsSection): void;
 }): ReactNode {
   const { t } = useDesktopLocalization();
+  const [contact, setContact] = useState(false);
   const [signOut, setSignOut] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const email = auth.user?.email;
@@ -42,6 +45,7 @@ export function AccountMenu({
   const items = [
     ['general', GearIcon, t('sidebar.settings'), settingsShortcut],
     ['help', HelpIcon, t('menu.help')],
+    ['contact', CommentsIcon, t('help.contact_us')],
     ['about', InfoIcon, t('menu.about', { product: 'Pressay' })],
   ] as const;
   return (
@@ -66,6 +70,7 @@ export function AccountMenu({
             onAction={(key) => {
               trigger.current?.focus();
               if (key === 'sign-out') setSignOut(true);
+              else if (key === 'contact') setContact(true);
               else if (key === 'account' || key === 'general' || key === 'help' || key === 'about')
                 onOpen(key);
             }}
@@ -121,6 +126,7 @@ export function AccountMenu({
           </Dropdown.Menu>
         </Dropdown.Popover>
       </Dropdown>
+      <ContactDialog open={contact} onClose={() => setContact(false)} />
       <SignOutDialog open={signOut} onClose={() => setSignOut(false)} />
     </div>
   );

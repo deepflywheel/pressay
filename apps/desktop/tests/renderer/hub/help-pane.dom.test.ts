@@ -22,6 +22,7 @@ const idle: UpdateState = {
   percent: 0,
   message: null,
 };
+const openExternal = vi.fn();
 const install = vi.fn();
 const openOnboarding = vi.fn();
 const flush = async () =>
@@ -32,7 +33,7 @@ const flush = async () =>
 async function mount(Pane: ComponentType, locale: DisplayLocale): Promise<HTMLDivElement> {
   const settings = defaultSettingsView('darwin', locale);
   const bridge = {
-    app: { getPlatform: () => 'darwin' },
+    app: { openExternal, getPlatform: () => 'darwin' },
     settings: { get: async () => settings, onChanged: () => () => undefined },
     updates: {
       install,
@@ -81,33 +82,48 @@ afterEach(() => {
 });
 
 it.each([
-  ['zh-CN', '联系我们', 'https://pressay.ai/zh-hans/contact/'],
-  ['zh-TW', '聯絡我們', 'https://pressay.ai/zh-hant/contact/'],
-  ['en-US', 'Contact us', 'https://pressay.ai/en/contact/'],
-] as const)(
-  '%s：「联系我们」紧随帮助中心，与其同形，打开当前界面语言的官网联系页',
-  async (locale, label, url) => {
-    const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
-    const container = await mount(HelpPane, locale);
-    const buttons = [...container.querySelectorAll('button')];
-    const contact = buttons.find((item) => item.textContent === label)!;
+  ['zh-CN', '联系我们', '发邮件给我们'],
+  ['zh-TW', '聯絡我們', '寄信給我們'],
+  ['en-US', 'Contact us', 'Email us'],
+] as const)('%s opens the contact dialog without navigating away', async (locale, label, email) => {
+  const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+  const container = await mount(HelpPane, locale);
+  const buttons = [...container.querySelectorAll('button')];
+  const contact = buttons.find((item) => item.textContent === label)!;
 
-    expect(contact).toBeDefined();
-    expect(buttons.at(-1)).toBe(contact);
-    expect(buttons).toHaveLength(3);
-    const helpCenter = buttons[1]!;
-    expect(contact.className).toBe(helpCenter.className);
-    expect(helpCenter.querySelector('svg')).not.toBeNull();
-    expect(contact.querySelector('svg')).not.toBeNull();
+  expect(contact).toBeDefined();
+  expect(buttons.at(-1)).toBe(contact);
+  expect(buttons).toHaveLength(3);
+  const helpCenter = buttons[1]!;
+  expect(contact.className).toBe(helpCenter.className);
+  expect(helpCenter.querySelector('svg')).not.toBeNull();
+  expect(contact.querySelector('svg')).not.toBeNull();
 
-    await act(async () => {
-      await userEvent.click(contact);
-    });
+  await act(async () => {
+    await userEvent.click(contact);
+  });
 
-    expect(opened).toHaveBeenCalledExactlyOnceWith(url);
-    expect(openOnboarding).not.toHaveBeenCalled();
-  },
-);
+  expect(opened).not.toHaveBeenCalled();
+  expect(openExternal).not.toHaveBeenCalled();
+  const dialog = document.querySelector<HTMLElement>('[data-testid="contact-dialog"]')!;
+  const find = (text: string) =>
+    [...dialog.querySelectorAll('button')].find((button) => button.textContent?.includes(text))!;
+  if (locale === 'en-US') {
+    expect(dialog.querySelectorAll('img')).toHaveLength(0);
+    await act(async () => userEvent.click(find('Join us on Discord')));
+    expect(openExternal).toHaveBeenCalledWith('https://discord.gg/XN75wjqueK');
+    await act(async () => userEvent.click(find('Join on your phone')));
+  }
+  expect(dialog.querySelectorAll('img')).toHaveLength(2);
+  await act(async () => userEvent.click(dialog.querySelector('button img')!));
+  expect(openExternal).toHaveBeenLastCalledWith('https://discord.gg/XN75wjqueK');
+  await act(async () => userEvent.click(find(email)));
+  expect(openExternal).toHaveBeenLastCalledWith('mailto:pressay@deepflywheel.com');
+  await act(async () => userEvent.keyboard('{Escape}'));
+  expect(document.body.contains(dialog)).toBe(false);
+  expect(container.contains(contact)).toBe(true);
+  expect(openOnboarding).not.toHaveBeenCalled();
+});
 
 it.each([
   ['zh-CN', '版本说明', 'https://pressay.ai/zh-hans/updates/'],
