@@ -3,6 +3,7 @@ import {
   type ApiErrorCode,
   type ClientAction,
   type DisplayLocale,
+  type DiagnosticAttempt,
 } from '@pressay/contracts';
 
 import { localeTag, localized, type Localizable, type LocalizedText } from '../ui/i18n-core';
@@ -10,7 +11,7 @@ import { localeTag, localized, type Localizable, type LocalizedText } from '../u
 export class FileRequestError extends Error {
   constructor(
     readonly result: 'timeout' | 'rejected' | 'error',
-    readonly category?: import('@pressay/contracts').DiagnosticAttempt['errorCategory'],
+    readonly category?: DiagnosticAttempt['errorCategory'],
     readonly httpStatus?: number,
   ) {
     super('mobile.recording.unavailable');

@@ -255,9 +255,10 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
   }
 
   /** The realtime finish was issued: the wait runs until [reportFinish] or the terminal state. */
-  @Synchronized fun beginFinish() {
+  @Synchronized fun beginFinish(budgetMs: Long? = null) {
     if (frozen != null) return
     milestone("finishAtMs")
+    budgetMs?.let { metrics["finishBudgetMs"] = clampMs(it) }
     finishStartedAt = now()
   }
 

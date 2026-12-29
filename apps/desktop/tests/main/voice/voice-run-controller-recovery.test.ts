@@ -1221,7 +1221,12 @@ describe('失败识别尝试的生产诊断', () => {
     controller.state = activeState({ phase: 'refining' });
     let now = 100;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
-    voiceRunController.reportRuntime('run-current', { event: 'asr_finish_started' });
+    voiceRunController.reportRuntime('run-current', {
+      event: 'asr_finish_started',
+      finishBudgetMs: 14950,
+      submittedAudioMs: 9200,
+      pendingAudioMs: 450,
+    });
     now = 1300;
     voiceRunController.reportRuntime('run-current', {
       event: 'asr_finish_attempt',
@@ -1245,6 +1250,11 @@ describe('失败识别尝试的生产诊断', () => {
         reason: 'service_unavailable',
         asrFinishWaitMs: 1200,
         asrFinishResult: 'closed',
+        runDiagnostics: expect.objectContaining({
+          finishBudgetMs: 14950,
+          submittedAudioMs: 9200,
+          pendingAudioMs: 450,
+        }),
         fileAsrWaitMs: 20041,
         fileAsrFailureStep: 'request',
         fileAsrResult: 'timeout',

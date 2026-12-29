@@ -22,6 +22,7 @@ import {
   LIST_ADMIN_FEEDBACK_ENDPOINT,
   REPLACE_ADMIN_FEEDBACK_STATUS_ENDPOINT,
   type EndpointMeta,
+  type RunDiagnostics,
 } from '@pressay/contracts';
 import type { Pool } from 'pg';
 
@@ -928,7 +929,7 @@ it('links events only for the submitting owner and excludes cancellations from h
         durationMs: 3022,
       },
     ],
-  } satisfies import('@pressay/contracts').RunDiagnostics;
+  } satisfies RunDiagnostics;
   const event = {
     eventId,
     platform: 'ios',

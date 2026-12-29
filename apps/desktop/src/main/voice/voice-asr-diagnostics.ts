@@ -78,8 +78,8 @@ export class VoiceAsrDiagnostics {
     this.reportRealtime(this.realtimeAsrStep, 'error');
   }
 
-  beginFinish(): void {
-    this.metrics.finish();
+  beginFinish(budget?: number): void {
+    this.metrics.finish(budget);
     this.asrFinishStartedAt = performance.now();
   }
 

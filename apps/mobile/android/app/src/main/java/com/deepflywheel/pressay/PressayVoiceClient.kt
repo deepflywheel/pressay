@@ -1591,7 +1591,7 @@ class PressayVoiceClient(
     val socket = providerSocket
     // The realtime finish is issued from here on: its wait lasts until finalized, closed, timed out, failed or withdrawn.
     asrDiagnostics.audio(submittedProtocolBytes, processedAudioMs)
-    asrDiagnostics.beginFinish()
+    asrDiagnostics.beginFinish(stoppedAt + PressaySpeechFallback.AUTOMATIC_ASR_MS - SystemClock.uptimeMillis())
     val boundarySent = socket != null && sendProviderAudio(socket, ByteArray(BOUNDARY_SILENCE_BYTES))
     if (boundarySent) submittedProtocolBytes += BOUNDARY_SILENCE_BYTES
     val encodingDrained = synchronized(audioLock) {

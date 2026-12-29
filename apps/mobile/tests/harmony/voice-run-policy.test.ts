@@ -153,6 +153,7 @@ describe('AsrDiagnostics', () => {
     const c = clock();
     const d = new AsrDiagnostics(c.now);
     d.stopped();
+    d.beginFinish(14800);
     d.beginFile(false, 'race');
     d.reportFile('request');
     c.advance(120);
@@ -162,6 +163,7 @@ describe('AsrDiagnostics', () => {
     expect(d.freeze()).toMatchObject({
       fileAsrResult: 'timeout',
       runDiagnostics: {
+        finishBudgetMs: 14800,
         retryCount: 1,
         retrySuccessCount: 1,
         trigger: 'race',

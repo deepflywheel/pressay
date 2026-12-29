@@ -1369,7 +1369,7 @@ export class ImeVoiceSession {
         0,
         submitted - Number(this.diagnostics.metrics.processedAudioMs),
       );
-    this.diagnostics.beginFinish();
+    this.diagnostics.beginFinish(this.stoppedAt + SPEECH_FALLBACK.automaticAsrMs - Date.now());
   }
 
   private finishPartial(): boolean {

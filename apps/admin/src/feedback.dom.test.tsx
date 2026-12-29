@@ -10,6 +10,7 @@ import type {
 } from '@pressay/contracts';
 
 import { adminApi, ApiError } from './api.js';
+import { ProviderHealth } from './run-diagnostics.js';
 import { FeedbackPage } from './feedback.js';
 import { ADMIN_LOCALE_KEY, LocaleProvider } from './i18n.js';
 
@@ -975,4 +976,45 @@ it('exports only diagnostic evidence and orders the race by stop offset', async 
   expect(panel.textContent).not.toContain(row.email);
   expect(panel.textContent).not.toContain(row.message);
   expect(within(dialog).getByText('Download JSON')).toBeTruthy();
+});
+
+it('distinguishes absent measurements from zero and displays provider sample sizes', async () => {
+  localStorage.setItem(ADMIN_LOCALE_KEY, 'en-US');
+  render(
+    <LocaleProvider>
+      <ProviderHealth
+        data={{
+          providerHealth: [
+            {
+              platform: 'android',
+              version: '1.9',
+              provider: 'soniox',
+              fileProvider: 'elevenlabs',
+              runs: 8,
+              diagnosed: 5,
+              finishSamples: 4,
+              finishMs: [0, 1200, 1300],
+              overSecond: 1,
+              deliveryMs: null,
+              deliverySamples: 0,
+              realtimeAttempts: 5,
+              realtimeFailures: 0,
+              fileAttempts: 2,
+              fileFailures: 1,
+              races: 3,
+              fileWins: 1,
+              dualFailures: 0,
+              partialDeliveries: 0,
+              retries: 0,
+              retrySuccesses: 0,
+            },
+          ],
+        }}
+      />
+    </LocaleProvider>,
+  );
+  await userEvent.setup().click(screen.getByText('Speech provider health'));
+  expect(screen.getByText('0 / 1200 / 1300 (4)')).toBeTruthy();
+  expect(screen.getByText('25% (1/4)')).toBeTruthy();
+  expect(screen.getAllByText('—')).toHaveLength(2);
 });

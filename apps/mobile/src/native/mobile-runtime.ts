@@ -2,6 +2,7 @@ import { RECORDING_MANIFEST_SCHEMA, type RecordingManifest } from '@pressay/loca
 import type {
   CommandRequestBody,
   ClientAsrDiagnostics,
+  DiagnosticAttempt,
   DictationContext,
   EncryptedContext,
 } from '@pressay/contracts';
@@ -337,7 +338,7 @@ function recordingNative(): RecordingNativeModule {
 export class FileTranscriptionError extends Error {
   constructor(
     readonly outcome: 'rejected' | 'timeout' | 'unknown',
-    readonly category?: import('@pressay/contracts').DiagnosticAttempt['errorCategory'],
+    readonly category?: DiagnosticAttempt['errorCategory'],
     readonly httpStatus?: number,
   ) {
     super('File transcription unavailable');

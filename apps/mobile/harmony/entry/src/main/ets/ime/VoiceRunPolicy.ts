@@ -507,9 +507,10 @@ export class AsrDiagnostics {
   }
 
   /** The provider finish (finalize frame) went out. */
-  beginFinish(): void {
+  beginFinish(budgetMs?: number): void {
     if (this.frozen || this.finishStartedAt !== null || this.data.asrFinishResult) return;
     this.metrics.finishAtMs = this.elapsed();
+    if (budgetMs !== undefined) this.metrics.finishBudgetMs = clampMs(budgetMs);
     this.finishStartedAt = this.now();
   }
 

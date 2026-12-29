@@ -2246,7 +2246,10 @@ class VoiceRunController {
       return;
     }
     if (diagnostic.event === 'asr_finish_started') {
-      this.asrDiagnostics.beginFinish();
+      this.asrDiagnostics.beginFinish(diagnostic.finishBudgetMs);
+      const data = this.asrDiagnostics.metrics.data;
+      if (diagnostic.submittedAudioMs != null) data.submittedAudioMs = diagnostic.submittedAudioMs;
+      if (diagnostic.pendingAudioMs != null) data.pendingAudioMs = diagnostic.pendingAudioMs;
       return;
     }
     if (diagnostic.event === 'asr_finish_attempt') {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@heroui/react';
+import { Button, Table, Typography } from '@heroui/react';
 import {
   safeDiagnostics,
   type AdminFeedback,
@@ -73,11 +73,11 @@ export function DiagnosticPanel({
   return (
     <details className="run-report">
       <summary>{t('diag.title')}</summary>
-      <p>
+      <Typography type="body-sm">
         {local ? t('diag.local') : null}
         {local && linked ? ' · ' : null}
         {linked ? t('diag.linked') : null}
-      </p>
+      </Typography>
       {timeline.length ? (
         <ol>
           {timeline.map(({ atMs, event, result }, i) => (
@@ -87,7 +87,7 @@ export function DiagnosticPanel({
           ))}
         </ol>
       ) : (
-        <p>{t('diag.noTimeline')}</p>
+        <Typography type="body-sm">{t('diag.noTimeline')}</Typography>
       )}
       <div className="run-actions">
         <Button
@@ -115,7 +115,11 @@ export function DiagnosticPanel({
   );
 }
 
-export function ProviderHealth({ data }: { data: GetAdminOverviewResponse }) {
+export function ProviderHealth({
+  data,
+}: {
+  data: Pick<GetAdminOverviewResponse, 'providerHealth'>;
+}) {
   const { t, locale } = useI18n();
   if (!data.providerHealth?.length) return null;
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
@@ -126,11 +130,11 @@ export function ProviderHealth({ data }: { data: GetAdminOverviewResponse }) {
   return (
     <details className="run-report run-health">
       <summary>{t('diag.health')}</summary>
-      <p>{t('diag.note')}</p>
-      <div className="run-scroll">
-        <table>
-          <thead>
-            <tr>
+      <Typography type="body-sm">{t('diag.note')}</Typography>
+      <Table variant="secondary">
+        <Table.ScrollContainer className="run-scroll">
+          <Table.Content aria-label={t('diag.health')}>
+            <Table.Header>
               {(
                 [
                   'source',
@@ -147,36 +151,38 @@ export function ProviderHealth({ data }: { data: GetAdminOverviewResponse }) {
                   'delivery',
                 ] as const
               ).map((key) => (
-                <th key={key}>{t(`diag.${key}`)}</th>
+                <Table.Column id={key} isRowHeader={key === 'source'} key={key}>
+                  {t(`diag.${key}`)}
+                </Table.Column>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.providerHealth.map((g, i) => (
-              <tr key={i}>
-                <th scope="row">
-                  {g.platform} · {g.version}
-                  <br />
-                  {g.provider} / {g.fileProvider}
-                </th>
-                <td>
-                  {g.diagnosed} / {g.runs}
-                </td>
-                <td>{times(g.finishMs, g.finishSamples)}</td>
-                <td>{ratio(g.overSecond, g.finishSamples)}</td>
-                <td>{ratio(g.races, g.diagnosed)}</td>
-                <td>{ratio(g.fileWins, g.races)}</td>
-                <td>{ratio(g.realtimeFailures, g.realtimeAttempts)}</td>
-                <td>{ratio(g.fileFailures, g.fileAttempts)}</td>
-                <td>{ratio(g.dualFailures, g.runs)}</td>
-                <td>{ratio(g.partialDeliveries, g.diagnosed)}</td>
-                <td>{ratio(g.retrySuccesses, g.retries)}</td>
-                <td>{times(g.deliveryMs, g.deliverySamples)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </Table.Header>
+            <Table.Body>
+              {data.providerHealth.map((g, i) => (
+                <Table.Row id={i} key={i}>
+                  <Table.Cell>
+                    {g.platform} · {g.version}
+                    <span> · </span>
+                    {g.provider} / {g.fileProvider}
+                  </Table.Cell>
+                  <Table.Cell>
+                    {g.diagnosed} / {g.runs}
+                  </Table.Cell>
+                  <Table.Cell>{times(g.finishMs, g.finishSamples)}</Table.Cell>
+                  <Table.Cell>{ratio(g.overSecond, g.finishSamples)}</Table.Cell>
+                  <Table.Cell>{ratio(g.races, g.diagnosed)}</Table.Cell>
+                  <Table.Cell>{ratio(g.fileWins, g.races)}</Table.Cell>
+                  <Table.Cell>{ratio(g.realtimeFailures, g.realtimeAttempts)}</Table.Cell>
+                  <Table.Cell>{ratio(g.fileFailures, g.fileAttempts)}</Table.Cell>
+                  <Table.Cell>{ratio(g.dualFailures, g.runs)}</Table.Cell>
+                  <Table.Cell>{ratio(g.partialDeliveries, g.diagnosed)}</Table.Cell>
+                  <Table.Cell>{ratio(g.retrySuccesses, g.retries)}</Table.Cell>
+                  <Table.Cell>{times(g.deliveryMs, g.deliverySamples)}</Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Content>
+        </Table.ScrollContainer>
+      </Table>
     </details>
   );
 }
