@@ -478,7 +478,7 @@ describe('AudioChannel Provider-Direct', () => {
     channel.stop();
     await vi.waitFor(() => expect(socket.sent).toHaveLength(2));
 
-    expect(speech.finish).toHaveBeenCalledWith('run-1', 12_000);
+    expect(speech.finish).toHaveBeenCalledWith('run-1', 15_000);
     expect(socket.sent.slice(1).map((value) => JSON.parse(String(value)))).toEqual([
       { type: 'stop' },
     ]);

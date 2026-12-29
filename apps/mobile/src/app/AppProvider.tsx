@@ -1251,6 +1251,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       let lastPhase: VoiceRunSnapshot['phase'] = 'idle';
       const run = new VoiceRun({
         recording,
+        inPlaceRetry: Platform.OS === 'ios' && Boolean(recordingId),
         fileRecoveryEnabled: statsRef.current?.speechFileCapabilities?.enabled === true,
         offlineQaFixture: offlineQaFixture.current,
         mode,
@@ -1340,6 +1341,12 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
 
   const handleKeyboardVoiceRequest = useCallback(
     async (event: KeyboardVoiceEvent) => {
+      if (event.action === 'retry') {
+        const active = activeKeyboardRun.current;
+        if (active?.requestId === event.requestId && stateRef.current.ownerId === event.ownerId)
+          await active.run.retryFile();
+        return;
+      }
       if (event.action === 'commit') {
         const current = stateRef.current;
         if (event.ownerId !== current.ownerId || !consentGiven(current.device, current.ownerId))
@@ -1495,6 +1502,12 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
             void mobileRuntime.updateKeyboardVoiceLive(event.requestId, {
               liveText: snapshot.liveText,
               partialText: snapshot.partialText,
+              ...(snapshot.retryState
+                ? {
+                    retryState: snapshot.retryState,
+                    transientAudio: selectStoredRetention(stateRef.current) === 'none',
+                  }
+                : {}),
               ...(snapshot.speechFallback ? { speechFallback: true } : {}),
               ...(snapshot.quotaBackup ? { quotaBackup: true } : {}),
             });
@@ -1574,7 +1587,17 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
               durationMs: result.durationMs,
               detectedLanguage: result.detectedLanguage,
               wordCount: deliveredWordCount,
-              ...(result.microphoneTruncated ? { truncation: 'microphone_busy' as const } : {}),
+              ...(result.partialAsr
+                ? {
+                    truncation: translatedTo
+                      ? ('check_translation' as const)
+                      : result.rawRecovery
+                        ? ('check_raw' as const)
+                        : ('check_dictation' as const),
+                  }
+                : result.microphoneTruncated
+                  ? { truncation: 'microphone_busy' as const }
+                  : {}),
               ...(commandInstruction ? { instruction: commandInstruction } : {}),
               ...(commandDelivery ? { delivery: commandDelivery } : {}),
               ...(translatedTo ? { outputLanguage: translatedTo } : {}),

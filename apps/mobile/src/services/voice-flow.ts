@@ -1,8 +1,4 @@
-import {
-  segmentedAsrRemainingMs,
-  speechTerminalTimeoutMs,
-  unacceptedTranscript,
-} from '@pressay/contracts';
+import { speechTerminalTimeoutMs, unacceptedTranscript } from '@pressay/contracts';
 import { encryptContext } from './encrypt-context';
 import type { DictationContext, EncryptedContext, DisplayLocale } from '@pressay/contracts';
 import {
@@ -31,7 +27,6 @@ import {
   speechStopRoute,
   speechStreamLossAction,
   speechStreamLossLeavesGap,
-  SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
   SPEECH_FLOW_AUDIO_FRAME_MS,
   SPEECH_FLOW_MAX_RUN_MS,
   SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS,
@@ -139,6 +134,7 @@ export interface VoiceRunSnapshot {
   serverRunId?: string | null;
   quotaBackup?: boolean;
   speechFallback?: boolean;
+  retryState?: 'ready' | 'running';
   phase: RunPhase;
   outcome: VoiceRunOutcome | null;
   committedText: string;
@@ -159,6 +155,7 @@ export interface SuccessfulVoiceRunResult {
   sentences: FrozenSentence[];
   /** Terminate after being preempted by other applications: Deliver as usual, and the receipt note will be concluded orally here. */
   microphoneTruncated?: boolean;
+  partialAsr?: boolean;
   /** Final version is a restoration of the original text (server-side organization is highly failed or explicit delivery on the local machine): Translation "run" is not written based on the host. */
   rawRecovery?: boolean;
   /**
@@ -196,6 +193,7 @@ export interface VoiceRunOptions {
   vocabulary: VocabularyTerm[];
   recording?: RecordingSession;
   fileRecoveryEnabled?: boolean;
+  inPlaceRetry?: boolean;
   onSnapshot(snapshot: VoiceRunSnapshot): void;
 }
 
@@ -219,6 +217,54 @@ export class VoiceRun {
   private fileRecoveryRequired = false;
   private quotaBackup = false;
   private quotaContinuationTicket: string | undefined;
+  private fileEpoch = 0;
+  private retryState?: 'ready' | 'running';
+  private cleanupAttempt: Promise<void> = Promise.resolve();
+
+  private offerRetry(): boolean {
+    if (this.retryState === 'ready') return true;
+    if (
+      !this.options.inPlaceRetry ||
+      this.settled ||
+      !this.canRecoverFile() ||
+      this.asrWinner ||
+      !this.captureSealed ||
+      !this.capturedSamples ||
+      this.fileEmpty ||
+      this.localTranscript().trim()
+    )
+      return false;
+    this.fileEpoch++;
+    this.retryState = 'ready';
+    this.slow = false;
+    if (this.waitNotice) clearTimeout(this.waitNotice);
+    if (this.automaticDeadline) clearTimeout(this.automaticDeadline);
+    this.clearFallbackTimer();
+    this.clearTerminalTimer();
+    this.clearConnectTimer();
+    this.closeConnections();
+    if (this.filePending)
+      this.cleanupAttempt = this.options.recording!.cancelRecovery().catch(() => undefined);
+    this.filePending = false;
+    this.emit('refining');
+    return true;
+  }
+
+  async retryFile(): Promise<void> {
+    if (this.retryState !== 'ready' || this.settled) return;
+    this.retryState = 'running';
+    this.emit('refining');
+    await this.cleanupAttempt;
+    if (this.settled) return;
+    if (!(await this.options.recording?.prepareRetry().catch(() => false))) {
+      if (!this.settled) this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
+      return;
+    }
+    if (this.settled) return;
+    this.fileRecoveryAttempted = false;
+    this.fileRecoveryRequired = true;
+    await this.recoverFile();
+  }
   private fileRecoveryAttempted = false;
   private asrFinalized = false;
   private audioEncodingFailed = false;
@@ -231,6 +277,9 @@ export class VoiceRun {
   private stoppedAt: number | null = null;
   private filePending = false;
   private fileEmpty = false;
+  private slow = false;
+  private waitNotice: ReturnType<typeof setTimeout> | null = null;
+  private automaticDeadline: ReturnType<typeof setTimeout> | null = null;
   private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   private fileFullText = '';
   private rawDeliveryStarted = false;
@@ -836,6 +885,7 @@ export class VoiceRun {
         detectedLanguage: message.detectedLanguage,
         wordCount: message.wordCount,
         durationMs: Date.now() - this.startedAt,
+        ...(this.segmentedTimedOut ? { partialAsr: true } : {}),
         ...(this.truncatedByMicrophone ? { microphoneTruncated: true } : {}),
         ...(message.quality === 'raw_recovery' ? { rawRecovery: true } : {}),
         ...(transcript ? { transcript } : {}),
@@ -876,6 +926,24 @@ export class VoiceRun {
       return;
     }
     this.stopRequested = true;
+    const elapsed = performance.now() - this.stoppedAt;
+    this.waitNotice = setTimeout(
+      () => {
+        if (this.settled) return;
+        this.slow = true;
+        this.emit('refining', this.bestTranscript);
+      },
+      Math.max(0, SPEECH_FALLBACK.waitNoticeMs - elapsed),
+    );
+    this.automaticDeadline = setTimeout(
+      () => {
+        if (this.settled || this.asrWinner) return;
+        this.asr.failRealtime('timeout');
+        if (!this.finishPartial() && !this.offerRetry())
+          this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
+      },
+      Math.max(0, SPEECH_FALLBACK.automaticAsrMs - elapsed),
+    );
     this.stopRequestedAt = Date.now();
     this.sendRecordingStopped();
     // After stopping, only the fixed budget remains to be waited for; currently, the continuation has started, and time starts counting from now on.
@@ -973,25 +1041,14 @@ export class VoiceRun {
     this.submittedAudioBytes += BOUNDARY_SILENCE.byteLength;
     let result: Awaited<ReturnType<SpeechStream['finish']>>;
     try {
-      const segmentedRemaining = this.segmentedFlow
-        ? segmentedAsrRemainingMs(this.durationMs(), Date.now() - this.stopRequestedAt)
-        : null;
-      if (segmentedRemaining !== 0) this.asr.beginFinish();
-      result =
-        segmentedRemaining === 0
-          ? 'timeout'
-          : await stream.finish(
-              segmentedRemaining ??
-                (this.canRecoverFile()
-                  ? Math.max(
-                      1,
-                      Math.ceil(
-                        speechRealtimeDeadlineMs(this.durationMs()) -
-                          (performance.now() - this.stoppedAt!),
-                      ),
-                    )
-                  : SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS),
-            );
+      const remaining = Math.max(
+        0,
+        Math.ceil(
+          speechRealtimeDeadlineMs(this.durationMs()) - (performance.now() - this.stoppedAt!),
+        ),
+      );
+      if (remaining) this.asr.beginFinish();
+      result = remaining ? await stream.finish(remaining) : 'timeout';
     } catch {
       this.asr.reportFinish('error');
       result = 'closed';
@@ -1004,22 +1061,14 @@ export class VoiceRun {
       this.speechStream !== stream
     )
       return;
-    const deadline = result === 'timeout' && this.segmentedFlow;
-    if (
-      (result === 'finalized' || deadline) &&
-      this.coverage.unsafe(deadline, this.segmentedPendingText)
-    ) {
+    if (result === 'finalized' && this.coverage.unsafe(false, this.segmentedPendingText)) {
       this.rejectIncomplete();
       return;
     }
-    // By the deadline, there is no deliverable text on this machine: no real-time victory is recognized, and if it fails to complete, it will be terminated. If it can be recovered, it will be handed over to the file recognition system.
-    if (result === 'timeout' && this.segmentedFlow && this.localTranscript().trim()) {
-      this.asr.reportRealtime('finish', 'timeout');
-      this.segmentedTimedOut = true;
-      this.endTranscript();
-      this.speechStream = null;
-      stream.abort();
-      this.sendStop();
+    if (result === 'finalized' && !this.hasStableText() && this.filePending) {
+      this.asr.reportRealtime('finish', 'empty');
+      this.fileRecoveryRequired = true;
+      this.closeConnections();
       return;
     }
     if (result !== 'finalized') {
@@ -1262,9 +1311,31 @@ export class VoiceRun {
     return recoverTranscript(stable, this.segmentedFlow ? this.segmentedPendingText : '', snapshot);
   }
 
+  private finishPartial(): boolean {
+    if (
+      this.settled ||
+      this.asrWinner ||
+      !this.captureSealed ||
+      this.options.mode === 'command' ||
+      !this.localTranscript().trim()
+    )
+      return false;
+    this.segmentedTimedOut = true;
+    this.unsafeRealtime = false;
+    this.knownAudioGap = false;
+    this.endTranscript();
+    const stream = this.speechStream;
+    this.speechStream = null;
+    stream?.abort();
+    if (this.segmentedFlow && this.channelReady) this.sendStop();
+    else void this.deliverLocalTranscript();
+    return true;
+  }
+
   private rejectIncomplete(): void {
     this.unsafeRealtime = true;
     this.asr.failRealtime('incomplete');
+    if (!this.canRecoverFile() && this.finishPartial()) return;
     this.fail(new Error(SERVICE_FAILURE_MESSAGE));
   }
 
@@ -1562,6 +1633,8 @@ export class VoiceRun {
         void this.deliverLocalTranscript();
         return;
       }
+      if (this.finishPartial()) return;
+      if (this.offerRetry()) return;
       if (this.fileEmpty) {
         this.settleNoSpeech();
         return;
@@ -1626,6 +1699,7 @@ export class VoiceRun {
   private async recoverFile(racing = false): Promise<void> {
     const recording = this.options.recording;
     if (!recording || this.fileRecoveryAttempted || this.settled || this.asrWinner) return;
+    const epoch = ++this.fileEpoch;
     this.fileRecoveryAttempted = true;
     this.filePending = true;
     this.clearFallbackTimer();
@@ -1639,9 +1713,15 @@ export class VoiceRun {
       let recovered: Awaited<ReturnType<RecordingSession['recover']>>;
       try {
         await recording.seal();
-        if (this.settled) return;
-        recovered = await recording.recover(true, (step) => this.asr.reportFile(step));
+        if (this.settled || epoch !== this.fileEpoch) return;
+        recovered = await recording.recover(
+          true,
+          (step) => this.asr.reportFile(step),
+          this.retryState === 'running',
+        );
+        if (epoch !== this.fileEpoch) return;
       } catch (error) {
+        if (epoch !== this.fileEpoch) return;
         if (!this.settled && !this.asrWinner)
           this.asr.reportFile(
             this.asr.fileStep,
@@ -1657,6 +1737,7 @@ export class VoiceRun {
         // Completed blank candidates are still settled; it can still be successfully executed in a real-time branch without being terminated prematurely.
         void recording.recover().catch(() => undefined);
         if (this.fileRecoveryRequired || !this.speechStream) {
+          if (this.finishPartial()) return;
           // The file path settles the run: a realtime ticket still pending is a grant timeout.
           this.asr.supersedeRealtime();
           if (this.hasLocalSegmentedTranscript()) {
@@ -1724,7 +1805,11 @@ export class VoiceRun {
         (!(error instanceof ApiError) || error.action === 'retry_later')
       )
         await this.deliverLocalTranscript();
-      else this.fail(normalizeServiceFailure(error), false);
+      else if (
+        (error instanceof ApiError && error.action !== 'retry_later') ||
+        (!this.finishPartial() && !this.offerRetry())
+      )
+        this.fail(normalizeServiceFailure(error), false);
     }
   }
 
@@ -1861,7 +1946,8 @@ export class VoiceRun {
     const remainingMs = visibleRunRemainingMs(Date.now() - this.startedAt, phase);
     this.options.onSnapshot({
       serverRunId: this.currentRunId || null,
-      ...(this.fileRecoveryAttempted && !outcome
+      ...(this.retryState && !outcome ? { retryState: this.retryState } : {}),
+      ...(this.slow && !outcome
         ? { speechFallback: true, ...(this.quotaBackup ? { quotaBackup: true } : {}) }
         : {}),
       phase,
@@ -1911,6 +1997,8 @@ export class VoiceRun {
   }
 
   private releaseResources(): void {
+    if (this.waitNotice) clearTimeout(this.waitNotice);
+    if (this.automaticDeadline) clearTimeout(this.automaticDeadline);
     // The run settled: whatever realtime / finish / file step is still pending ends as cancelled.
     this.asr.freeze();
     this.clearFallbackTimer();

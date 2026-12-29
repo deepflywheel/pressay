@@ -192,7 +192,7 @@ describe('文本通道接续', () => {
     voiceRunController.reportRefining('run-current');
 
     expect(controller.refineTimer).toBe(watchdog);
-    vi.advanceTimersByTime(164_999);
+    vi.advanceTimersByTime(114_999);
 
     expect(voiceRunController.getState()).toMatchObject({ phase: 'refining' });
     voiceRunController.reportRuntime('run-current', {
@@ -215,7 +215,7 @@ describe('文本通道接续', () => {
     voiceRunController.reportRecovery(recovery());
     voiceRunController.stop();
 
-    vi.advanceTimersByTime(185_000);
+    vi.advanceTimersByTime(135_000);
 
     expect(historyStore.append).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -234,7 +234,7 @@ describe('文本通道接续', () => {
 
     expect(event).toMatchObject({
       operationId: 'run-current',
-      attrs: { 'voice.timeout_ms': 185_000, 'voice.has_recovery': true, 'voice.mode': 'dictation' },
+      attrs: { 'voice.timeout_ms': 135_000, 'voice.has_recovery': true, 'voice.mode': 'dictation' },
     });
     expect(sanitizeDevlogAttributes(event?.attrs)).toEqual(event?.attrs);
     voiceRunController.reportResult({
@@ -257,7 +257,7 @@ describe('文本通道接续', () => {
       voiceRunController.reportRecovery(recovery({ rawText: '翻译成英文', runText: '翻译成英文' }));
     }
     voiceRunController.stop();
-    vi.advanceTimersByTime(185_000);
+    vi.advanceTimersByTime(135_000);
 
     expect(voiceRunController.getState()).toMatchObject({
       phase: 'failed',
@@ -276,7 +276,7 @@ describe('文本通道接续', () => {
       voiceRunController.tap();
 
       expect(desktopNotifications.showFinishing).toHaveBeenCalledOnce();
-      if (source === 'main') vi.advanceTimersByTime(185_000);
+      if (source === 'main') vi.advanceTimersByTime(135_000);
       else
         voiceRunController.reportFailure('run-current', '实时截止', true, 'upstream_unavailable');
 
@@ -309,7 +309,7 @@ describe('文本通道接续', () => {
   it('取消立即撤销 Main 看门狗，不会再触发失败或诊断', () => {
     voiceRunController.stop();
     voiceRunController.cancel();
-    vi.advanceTimersByTime(185_000);
+    vi.advanceTimersByTime(135_000);
 
     expect(controller.refineTimer).toBeNull();
     expect(voiceRunController.getState()).toMatchObject(idleState());
@@ -699,6 +699,7 @@ describe('文字恢复诊断', () => {
 
 describe('完整录音的Main生命周期', () => {
   it('额度备用不准备实时连接，取消后撤销该任务提示', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
     controller.state = idleState();
     vi.spyOn(ownerEpoch, 'guard').mockReturnValue({ ownerId: 'owner-test', valid: () => true });
     authStore.snapshot.mockReturnValueOnce({
@@ -753,12 +754,16 @@ describe('完整录音的Main生命周期', () => {
     });
 
     expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
-    controller.state = { ...controller.state, phase: 'refining' };
+    voiceRunController.stop();
     fileRecovery.recover.mockImplementationOnce(async (...args) => {
       args[3]('grant');
       return '';
     });
-    await voiceRunController.recoverFile(controller.state.runId!);
+    const recovered = voiceRunController.recoverFile(controller.state.runId!);
+    vi.advanceTimersByTime(1999);
+    expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    await recovered;
     expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledExactlyOnceWith(true);
 
     voiceRunController.cancel();
@@ -1190,7 +1195,8 @@ describe('失败识别尝试的生产诊断', () => {
   });
 
   it('文件识别开始取票时只提示当前任务，忽略终态和旧任务的迟到回报', async () => {
-    controller.state = activeState({ phase: 'refining' });
+    controller.state = activeState({ phase: 'sustained' });
+    voiceRunController.stop();
     const pending = voiceRunController.recoverFile('run-current');
     const report = fileRecovery.recover.mock.calls[0]![3];
     report('prepare');
@@ -1198,6 +1204,8 @@ describe('失败识别尝试的生产诊断', () => {
     report('grant');
     report('request');
     await pending;
+    expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2000);
     expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledExactlyOnceWith(false);
     controller.state = activeState({ phase: 'failed' });
     report('grant');

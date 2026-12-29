@@ -736,6 +736,7 @@ export interface DesktopBridge {
     prepareFileRecovery(
       runId: string,
     ): Promise<{ text: string; ticket: VoiceFileTicket | null } | null>;
+    retryFile(runId: string): Promise<boolean>;
     recoverFile(runId: string): Promise<{ text: string; ticket: VoiceFileTicket | null } | null>;
     onRecordingConfirmed(listener: (runId: string) => void): () => void;
     /** Receive channel metadata; provider temporary credentials retained in the main process. */

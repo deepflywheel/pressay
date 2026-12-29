@@ -20,7 +20,7 @@ class PressayFileUpload(private val context: Context) {
     private val calls = ConcurrentHashMap<String, Call>()
   }
   private val http = OkHttpClient.Builder().callTimeout(PressaySpeechFallback.FILE_REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS).followRedirects(false).followSslRedirects(false).cache(null).build()
-  fun transcribe(id: String, grant: JSONObject, terms: JSONArray, hints: JSONArray, expectedToken: String, current: () -> Boolean = { true }): String {
+  fun transcribe(id: String, grant: JSONObject, terms: JSONArray, hints: JSONArray, expectedToken: String, current: () -> Boolean = { true }, manual: Boolean = false): String {
     require(grant.getString("provider") == "elevenlabs" && grant.getString("model") == "scribe_v2" && grant.getString("region") == "us")
     val store = PressayStore.forContext(context)
     val auth = PressayAuthSnapshot.of(store.readObject(store.authFile))
@@ -38,7 +38,8 @@ class PressayFileUpload(private val context: Context) {
     (0 until terms.length()).map { terms.getString(it).trim() }.filter { it.isNotBlank() && it.length < 50 && !it.contains(Regex("[<>{}\\[\\]\\\\]")) }.distinct().take(100).forEach { form.addFormDataPart("keyterms", it) }
     val url = okhttp3.HttpUrl.Builder().scheme("https").host("api.elevenlabs.io").addPathSegments("v1/speech-to-text").addQueryParameter("token", grant.getString("credentialSecret")).build()
     check(PressayAuthSnapshot.of(store.readObject(store.authFile)) == auth)
-    val call = http.newCall(Request.Builder().url(url).post(form.build()).build())
+    val client = if (manual) http.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build() else http
+    val call = client.newCall(Request.Builder().url(url).post(form.build()).build())
     check(calls.putIfAbsent(id, call) == null)
     try {
       check(current())

@@ -66,9 +66,10 @@ const MAX_RUN_MS = 9 * 60_000;
 const SPEECH_FALLBACK = {
   maxPendingChunks: 2,
   chunkMs: 3_000,
-  baseDelayMs: 6_000,
-  durationStepMs: 30_000,
-  delayStepMs: 500,
+  baseDelayMs: 1_000,
+  waitNoticeMs: 2_000,
+  automaticAsrMs: 15_000,
+  reviewNoticeMs: 5_000,
   fileGrantTimeoutMs: 10_000,
   fileRequestTimeoutMs: 40_000,
 };
@@ -102,8 +103,8 @@ const SPEECH_CONTINUITY = {
 };
 const SEGMENTED_SPEECH_TIMING = {
   SHORT_RECORDING_MS: 10_000,
-  SHORT_ASR_MS: 500,
-  LONG_ASR_MS: 1_000,
+  SHORT_ASR_MS: SPEECH_FALLBACK.automaticAsrMs,
+  LONG_ASR_MS: SPEECH_FALLBACK.automaticAsrMs,
   REFINE_TIMEOUT_MS: 8_000,
 };
 const SPEECH_TIMING = {

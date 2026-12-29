@@ -35,7 +35,7 @@ vi.mock(
   '../../harmony/entry/src/main/ets/ime/ImeRewriteClient',
   () => import('../../harmony/entry/src/main/ets/ime/CommandPolicy'),
 );
-vi.mock('../../harmony/entry/src/main/ets/ime/ImeRunEvents', () => ({}));
+vi.mock('../../harmony/entry/src/main/ets/ime/ImeRunEvents', () => ({ sendClientEvent: vi.fn() }));
 vi.mock('../../harmony/entry/src/main/ets/ime/ImeQuota', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/ime/KeyboardBridge', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/ime/ImeVoiceSession', () => ({
@@ -556,6 +556,7 @@ it.each(['dictation', 'translation'])(
     try {
       session.stop = vi.fn();
       controller.run.mode = mode;
+      session.transferringCapture = true;
       session.hostCaptureActive = false;
       controller.detachOrCancelRun();
       await vi.advanceTimersByTimeAsync(1200);
@@ -572,3 +573,10 @@ it.each(['dictation', 'translation'])(
     }
   },
 );
+
+it('leaving the host cancels speech unless a purchase or capture transfer owns the transition', async () => {
+  const { controller, session } = await prepared();
+  controller.detachOrCancelRun();
+  expect(session.cancel).toHaveBeenCalledOnce();
+  expect(controller.detachedSession).not.toBe(session);
+});

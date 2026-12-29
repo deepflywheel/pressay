@@ -1336,7 +1336,7 @@ describe('口述接续', () => {
     await expect(run.result).rejects.toThrow();
   });
 
-  it('停止后供应商收尾失败：有无稳定文字都不能提交残句', async () => {
+  it('停止后供应商收尾失败：有稳定文字提示核对，无文字失败', async () => {
     const run = makeRun();
     await run.start();
     const socket = await readySocket();
@@ -1355,7 +1355,7 @@ describe('口述接续', () => {
       }),
     });
 
-    await expect(run.result).rejects.toThrow();
+    await expect(run.result).resolves.toMatchObject({ partialAsr: true, refinedText: '收尾前。' });
 
     const empty = makeRun();
     await empty.start();
@@ -1680,7 +1680,7 @@ describe('移动端完整录音恢复', () => {
     await run.stop();
     const socket = await readySocket();
 
-    expect(snapshots.at(-1)).toMatchObject({ speechFallback: true, quotaBackup: true });
+    expect(snapshots.at(-1)?.speechFallback).toBeFalsy();
     socket.onmessage?.({
       data: JSON.stringify({
         type: 'refined',
@@ -1711,7 +1711,7 @@ describe('移动端完整录音恢复', () => {
     await run.stop();
 
     expect(snapshots.some((snapshot) => snapshot.speechFallback && snapshot.quotaBackup)).toBe(
-      true,
+      false,
     );
     expect(mocks.connectSpeech).not.toHaveBeenCalled();
     await run.cancel();
@@ -2073,7 +2073,7 @@ async function flushPromises() {
 }
 
 describe('移动端网络降级竞速', () => {
-  it('分段文件恢复失败时未确认的临时尾部不得自动交付', async () => {
+  it('分段文件恢复失败时保留临时尾部并标记核对', async () => {
     const recording = recordingForRun();
     vi.mocked(recording.recover).mockRejectedValue(new Error('network lost'));
     mocks.createVoiceRun.mockResolvedValueOnce({
@@ -2087,7 +2087,10 @@ describe('移动端网络降级竞速', () => {
       recording,
       fileRecoveryEnabled: true,
     });
-    const outcome = expect(run.result).rejects.toThrow();
+    const outcome = expect(run.result).resolves.toMatchObject({
+      refinedText: '稳定原文临时尾部',
+      partialAsr: true,
+    });
     await run.start();
     await readySocket();
     await vi.waitFor(() => expect(mocks.streams).toHaveLength(1));
@@ -2099,6 +2102,45 @@ describe('移动端网络降级竞速', () => {
     mocks.handlers[0]?.onAudioProgress?.({ processedAudioMs: 200 });
     await run.stop();
     await outcome;
+  });
+
+  it('waits two seconds, then offers a single cancellable retry at the common deadline', async () => {
+    const recording = recordingForRun();
+    const snapshots: VoiceRunSnapshot[] = [];
+    vi.spyOn(recording, 'prepareRetry').mockResolvedValue(true);
+    vi.mocked(recording.recover).mockImplementation(() => new Promise(() => {}));
+    const run = makeRun((snapshot) => snapshots.push(snapshot), false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+      inPlaceRetry: true,
+    });
+    const outcome = expect(run.result).rejects.toThrow();
+    await run.start();
+    await readySocket();
+    mocks.audioListener?.({ base64: FRAME });
+    vi.mocked(mocks.streams[0]!.finish).mockReturnValue(new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      await run.stop();
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(recording.recover).toHaveBeenCalledOnce();
+      expect(snapshots.some((item) => item.speechFallback)).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(snapshots.at(-1)?.speechFallback).toBe(true);
+      await vi.advanceTimersByTimeAsync(13000);
+      expect(snapshots.at(-1)?.retryState).toBe('ready');
+      expect(recording.cancelRecovery).toHaveBeenCalledOnce();
+      void run.retryFile();
+      void run.retryFile();
+      await vi.advanceTimersByTimeAsync(180000);
+      expect(recording.recover).toHaveBeenCalledTimes(2);
+      expect(snapshots.at(-1)?.retryState).toBe('running');
+      expect(mocks.connectSpeech).toHaveBeenCalledOnce();
+      await run.cancel();
+      await outcome;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([0, 1, 2, 3])('停止时落后 %i × 3000ms', async (gap) => {
@@ -2119,7 +2161,7 @@ describe('移动端网络降级竞速', () => {
 
     expect(recording.recover).toHaveBeenCalledTimes(gap >= 2 ? 2 : 0);
     expect(stream.finish).toHaveBeenCalledTimes(gap >= 2 ? 0 : 1);
-    expect(snapshots.some((snapshot) => snapshot.speechFallback)).toBe(gap >= 2);
+    expect(snapshots.some((snapshot) => snapshot.speechFallback)).toBe(false);
     expect(snapshots.some((snapshot) => snapshot.quotaBackup)).toBe(false);
 
     await run.cancel();
@@ -2184,9 +2226,9 @@ describe('移动端网络降级竞速', () => {
       try {
         await run.stop();
 
-        expect(mocks.streams[0]!.finish).toHaveBeenCalledWith(56_500);
+        expect(mocks.streams[0]!.finish).toHaveBeenCalledWith(15_000);
 
-        await vi.advanceTimersByTimeAsync(6499);
+        await vi.advanceTimersByTimeAsync(999);
 
         expect(recording.recover).not.toHaveBeenCalled();
 
@@ -2216,6 +2258,7 @@ describe('移动端网络降级竞速', () => {
           expect(mocks.streams[0]!.abort).not.toHaveBeenCalled();
         }
         if (['realtime', 'file-error', 'empty-file'].includes(outcome)) {
+          mocks.handlers[0]!.onFinal?.({ text: '实时全文' });
           final.resolve('finalized');
           await flushPromises();
           expect(recording.cancelRecovery).toHaveBeenCalledOnce();
@@ -2681,7 +2724,7 @@ it.each(['尾部未决', '前段提前稳定', '分段截止空尾'] as const)(
     await run.stop();
     await vi.waitFor(() => expect(recording.recover).toHaveBeenLastCalledWith());
     expect(recording.recover).toHaveBeenCalledTimes(2);
-    expect(recording.recover).toHaveBeenNthCalledWith(1, true, expect.any(Function));
+    expect(recording.recover).toHaveBeenNthCalledWith(1, true, expect.any(Function), false);
     expect(socket.sent.map((m) => JSON.parse(String(m)).type)).not.toContain('stop');
     await run.cancel();
   },

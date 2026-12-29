@@ -43,9 +43,10 @@ export function canTransition(from: RunPhase, to: RunPhase): boolean {
 export const SPEECH_FALLBACK = {
   "maxPendingChunks": 2,
   "chunkMs": 3000,
-  "baseDelayMs": 6000,
-  "durationStepMs": 30000,
-  "delayStepMs": 500,
+  "baseDelayMs": 1000,
+  "waitNoticeMs": 2000,
+  "automaticAsrMs": 15000,
+  "reviewNoticeMs": 5000,
   "fileGrantTimeoutMs": 10000,
   "fileRequestTimeoutMs": 40000
 } as const;
@@ -77,8 +78,8 @@ export const SPEECH_CONTINUITY = {
 /** Segmented speech flow timing. */
 export const SEGMENTED_SPEECH_TIMING = {
   "SHORT_RECORDING_MS": 10000,
-  "SHORT_ASR_MS": 500,
-  "LONG_ASR_MS": 1000,
+  "SHORT_ASR_MS": 15000,
+  "LONG_ASR_MS": 15000,
   "REFINE_TIMEOUT_MS": 8000
 } as const;
 
