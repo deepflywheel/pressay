@@ -230,7 +230,15 @@ export function Select<TValue extends string>({
  * A line opened in the browser. The entire line can be clicked: This line does nothing else; shrinking the click target to the end of the line will only leave an empty area to click on.
  * The consistent end-of-line symbol is an upward-facing arrow—it indicates "will leave Pressay," which is not the same as the Chevron symbol used to enter the selector.
  */
-export function LinkRow({ title, onOpen }: { title: string; onOpen: () => void }): ReactNode {
+export function LinkRow({
+  title,
+  onOpen,
+  icon: Icon = ExternalLinkIcon,
+}: {
+  title: string;
+  onOpen: () => void;
+  icon?: typeof ExternalLinkIcon;
+}): ReactNode {
   return (
     <Button
       variant="ghost"
@@ -239,7 +247,7 @@ export function LinkRow({ title, onOpen }: { title: string; onOpen: () => void }
       className="group -mx-2 h-auto min-h-[56px] w-[calc(100%+16px)] justify-between gap-6 rounded-2xl px-2 text-left"
     >
       <span className="text-sm font-medium text-foreground">{title}</span>
-      <ExternalLinkIcon
+      <Icon
         size={16}
         className="shrink-0 text-muted transition-colors group-hover:text-foreground"
       />
