@@ -2250,16 +2250,18 @@ class PressayKeyboardService :
     // First, remove the old host receipt, then establish a new generation. The old asynchronous callback will silently fail due to asynchronous generation.
     // A transition to a secure editor discards the preceding field's observation without learning.
     // restartInput can refresh the same visible editor after a text update.
-    if (runActive() && (purchaseRun == null || runId != purchaseRun) && (!restarting || attribute?.packageName != voiceTargetPackage)) abortActiveRun()
+    val refresh = restarting && keyboardVisible && !secureInput && !isSecureInput(attribute) &&
+      attribute != null && attribute.packageName == voiceTargetPackage && runActive()
+    if (runActive() && (purchaseRun == null || runId != purchaseRun) && !refresh) abortActiveRun()
     val continuing = selectedKeyboardId.takeIf { restarting && keyboardVisible && !secureInput }
     secureInput = isSecureInput(attribute)
     endDictionaryObservation()
-    clearNotices()
+    if (!refresh) clearNotices()
     // A new host session (another field or app, or the keyboard shown again): the latest dictation is not undoable here.
     dictationUndo.clear()
     hostSelectionStart = attribute?.initialSelStart?.takeIf { it >= 0 }?.let { minOf(it, attribute.initialSelEnd) } ?: -1
     hostSelectionEnd = attribute?.initialSelEnd?.takeIf { it >= 0 }?.let { maxOf(it, attribute.initialSelStart) } ?: -1
-    hostSessionGeneration += 1
+    if (!refresh) hostSessionGeneration += 1
     keyboardVisible = true
     val currentPackage = attribute?.packageName ?: ""
     hostIsSelf = currentPackage == packageName
@@ -2366,10 +2368,8 @@ class PressayKeyboardService :
     clearNotices()
     unregisterScreenOffReceiver()
     destroyed = true
-    // User has terminated the Pressay input method: Confirmed oral input will be stopped normally, and the results will be archived according to delivery rules and returned with a receipt.
-    if (recording && voiceConfirmed && !editApplying) {
-      voiceDetachedFromUi = true
-      voiceClient?.stop()
+    if (runActive() && (purchaseRun == null || runId != purchaseRun)) {
+      abortActiveRun()
     } else if (!voiceConfirmed && !voiceDetachedFromUi) {
       voiceClient?.cancel()
       runContext = null

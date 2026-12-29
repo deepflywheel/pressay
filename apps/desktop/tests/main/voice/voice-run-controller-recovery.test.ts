@@ -1194,7 +1194,8 @@ describe('失败识别尝试的生产诊断', () => {
     expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
   });
 
-  it('文件识别开始取票时只提示当前任务，忽略终态和旧任务的迟到回报', async () => {
+  it('文件取票不提示，满两秒只提示当前任务，忽略终态和旧任务的迟到回报', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(5000);
     controller.state = activeState({ phase: 'sustained' });
     voiceRunController.stop();
     const pending = voiceRunController.recoverFile('run-current');
