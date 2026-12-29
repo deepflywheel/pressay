@@ -1,3 +1,4 @@
+import { diffChars } from 'diff';
 import { LlmError, type LlmRuntime } from '@deepflywheel/llm';
 import {
   CANDIDATE_LIMIT,
@@ -16,21 +17,6 @@ import {
   completeRefinePrompt,
   getFullRefineRuntimes,
 } from '../../integrations/llm/refine-provider.js';
-
-/**
- * Dictionary Judgment Engine: Model-based judgment, code assurance.
- *
- * The judgment rules can be found in the personal dictionary document's "Judgment and Indexing". This document is responsible for handling the model after it is returned.
- * All deterministic constraints—they are not written into the Prompt as requests, because what is written into the Prompt are expectations, while what is written into the code are constraints.
- * The only truth:
- *
- * - `word` Must appear word for word at the end of the text. `heardAs` Must appear word for word in the text to be written (fabricated).
- * Both sides are non-empty and not equal; `word` passes the term shape verification and does not exceed the automatic term length limit (whole sentences and empty strings).
- * Normalized deduplication, sharing the same criteria with the client
- * Sorted by appearance in the ending text and truncated to three items (repetition is evidence).
- *
- * No words available is not an error, return an empty array.
- */
 
 const MAX_HEARD_AS_LENGTH = 80;
 
@@ -69,15 +55,74 @@ function occurrences(text: string, needle: string): number {
   return count;
 }
 
-/**
- * Converge the model's answers into facts. Any answer that does not satisfy the invariant should be directly discarded, without repair or retrying.
- * Fixing is equivalent to guessing for the model, and making a wrong guess does not result in an error.
- */
+// Align the complete snapshots once. Only matching character boundaries can
+// delimit a correction. Never guess which copy of a repeated insertion was ours.
+function alignEdits(input: LexemeObservation) {
+  const before = input.before.fullFieldContent;
+  const after = input.after.fullFieldContent;
+  const start = before.indexOf(input.insertedText);
+  if (start < 0 || before.lastIndexOf(input.insertedText) !== start) return null;
+  // Bound synchronous diff work on large or unrelated snapshots.
+  const changes = diffChars(before, after, { maxEditLength: 256 });
+  if (!changes) return null;
+  const boundaries = new Map<number, number[]>();
+  let left = 0;
+  let right = 0;
+  const mark = () => {
+    const points = boundaries.get(left);
+    if (!points) boundaries.set(left, [right]);
+    else if (!points.includes(right)) points.push(right);
+  };
+  mark();
+  for (const change of changes) {
+    if (change.removed) left += change.value.length;
+    else if (change.added) right += change.value.length;
+    else {
+      mark();
+      for (const character of change.value) {
+        left += character.length;
+        right += character.length;
+        mark();
+      }
+    }
+  }
+  mark();
+  return (word: string, heard: string) => {
+    const text = input.insertedText;
+    for (let from = text.indexOf(heard); from !== -1; from = text.indexOf(heard, from + 1)) {
+      const index = start + from;
+      for (const at of boundaries.get(index) ?? []) {
+        if (
+          after.startsWith(word, at) &&
+          boundaries.get(index + heard.length)?.includes(at + word.length)
+        )
+          return true;
+      }
+    }
+    return false;
+  };
+}
+
+// Keep real word breaks (Web VTT -> WebVTT), but ignore punctuation,
+// formatting, case, compatibility forms and changes in whitespace width.
+function spelling(value: string) {
+  return normalizeDictionaryWord(value)
+    .replace(/[\p{P}\p{Cf}]/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
 export function enforceLexemeInvariants(
   candidates: readonly unknown[],
   insertedText: string,
   fieldAfter: string,
+  aligned = alignEdits({
+    insertedText,
+    before: { fullFieldContent: insertedText },
+    after: { fullFieldContent: fieldAfter },
+  }),
 ): DictionaryCandidate[] {
+  if (!aligned) return [];
   const kept: (DictionaryCandidate & { readonly occurrences: number })[] = [];
   const seen = new Set<string>();
 
@@ -88,16 +133,14 @@ export function enforceLexemeInvariants(
 
     const term = word.trim();
     const heard = heardAs.trim();
-    if (!term || !heard || term === heard) continue;
-    if (heard.length > MAX_HEARD_AS_LENGTH) continue;
-    // Red lines indicate manual adjustment of the same caliber, with lengths determined by the automatic upper limit of dictionary "Entry and Management".
+    if (!term || !heard || heard.length > MAX_HEARD_AS_LENGTH) continue;
+    if (!/\p{L}/u.test(term) || spelling(term) === spelling(heard)) continue;
     const shape = checkDictionaryWord(term);
     if (!shape.ok || [...shape.word].length > DICTIONARY_AUTO_TERM_MAX_LENGTH) continue;
-    // Substring invariant: A fabricated word ends here.
     if (!fieldAfter.includes(term) || !insertedText.includes(heard)) continue;
 
     const key = normalizeDictionaryWord(term);
-    if (!key || seen.has(key)) continue;
+    if (!key || seen.has(key) || !aligned(term, heard)) continue;
     seen.add(key);
     kept.push({ word: term, heardAs: heard, occurrences: occurrences(fieldAfter, term) });
   }
@@ -121,12 +164,23 @@ export const LEXEME_TOTAL_BUDGET_MS = 25_000;
  */
 function settleAnswer(
   raw: string,
-  insertedText: string,
-  fieldAfter: string,
+  input: LexemeObservation,
+  aligned: (word: string, heard: string) => boolean,
 ): { readonly proposed: number; readonly terms: DictionaryCandidate[] } | null {
   const parsed = parseTerms(raw);
   if (!parsed) return null;
-  const terms = enforceLexemeInvariants(parsed, insertedText, fieldAfter);
+  // Classification stays between the model and the server. Old clients learn
+  // every returned pair, so an unknown or missing class must fail closed.
+  const supported = parsed.filter((candidate) => {
+    if (!candidate || typeof candidate !== 'object' || !('kind' in candidate)) return false;
+    return candidate.kind === 'name' || candidate.kind === 'term';
+  });
+  const terms = enforceLexemeInvariants(
+    supported,
+    input.insertedText,
+    input.after.fullFieldContent,
+    aligned,
+  );
   if (parsed.length > 0 && terms.length === 0) return null;
   return { proposed: parsed.length, terms };
 }
@@ -153,6 +207,8 @@ export async function extractLexemes(
   // Older clients may submit a provisional edit. Never propose its fragments.
   if (hasNewDictionaryPreedit(input.before.fullFieldContent, input.after.fullFieldContent))
     return [];
+  const aligned = alignEdits(input);
+  if (!aligned) return [];
   const runtimes = configured ?? getFullRefineRuntimes();
   if (runtimes.length === 0)
     throw new LexemeUnavailableError('当前 Realm 未配置文本模型（DF_LLM_*）');
@@ -198,7 +254,7 @@ export async function extractLexemes(
       continue;
     }
 
-    const answer = settleAnswer(raw, input.insertedText, input.after.fullFieldContent);
+    const answer = settleAnswer(raw, input, aligned);
     if (!answer) {
       rejectedAnswers += 1;
       continue;

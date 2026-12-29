@@ -7,6 +7,7 @@ import {
   liveDictionaryEntries,
   pinDictionaryEntry,
   noteDictionaryUsage,
+  normalizeDictionaryWord,
   renameDictionaryEntry,
   selectVocabularyInjection,
   observeDictionaryHeardAs,
@@ -282,6 +283,8 @@ class DictionaryStore extends EventEmitter {
     const learned: { id: string; word: string }[] = [];
     let changed = false;
     for (const candidate of candidates) {
+      if (normalizeDictionaryWord(candidate.word) === normalizeDictionaryWord(candidate.heardAs))
+        continue;
       const result = upsertDictionaryWord(rows, {
         word: candidate.word,
         source: 'learned',
