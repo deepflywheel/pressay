@@ -2116,13 +2116,9 @@ export class ImeVoiceSession {
       const result = await this.recoverRun(attempt);
       this.endFileAttempt(attempt, result === null ? 'no_speech' : result);
     } catch (error) {
-      hilog.warn(
-        0x5052,
-        'PressayIme',
-        'file recovery failed: %{public}s',
-        String((error as Error)?.message ?? error),
-      );
-      this.endFileAttempt(attempt, null, fileFailureResult(error, attempt.cancelled));
+      const failure = fileFailureResult(error, attempt.cancelled);
+      hilog.warn(0x5052, 'PressayIme', 'file recovery failed: %{public}s', failure);
+      this.endFileAttempt(attempt, null, failure);
     }
   }
 
@@ -2166,7 +2162,8 @@ export class ImeVoiceSession {
     if ((outcome === 'no_speech' || outcome === null) && this.finishPartial()) return;
     if (
       outcome === null &&
-      ['timeout', 'error', 'unavailable'].includes(failure) &&
+      (['timeout', 'error', 'unavailable'].includes(failure) ||
+        (failure === 'rejected' && this.diagnostics.currentFileStep === 'request')) &&
       this.offerRetry()
     )
       return;

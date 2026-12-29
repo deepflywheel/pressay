@@ -513,3 +513,23 @@ it('requires the original digest and an exact final Ogg end page even after reco
   setRetention('none');
   expect(read).toThrow();
 });
+
+it.each(['timeout', 'error', 'rejected'] as const)(
+  '鸿蒙文件请求 %s 且实时已断开时立即检查原地重试资格',
+  async (failure) => {
+    const { session, callbacks } = await activeVoice();
+    const attempt = { cancelled: false, session: null };
+    const offerRetry = vi.fn(() => true);
+    Object.assign(session, {
+      fileAttempt: attempt,
+      realtimeDropped: true,
+      stopped: true,
+      offerRetry,
+    });
+    session.diagnostics.beginFile();
+    session.diagnostics.reportFile('request');
+    session.endFileAttempt(attempt, null, failure);
+    expect(offerRetry).toHaveBeenCalledOnce();
+    expect(callbacks.onFailed).not.toHaveBeenCalled();
+  },
+);
