@@ -259,6 +259,7 @@ class PressayRecordingStore private constructor(private val context: Context) {
     }
   }
 
+  fun isTransient(id: String) = synchronized(lock) { transient.containsKey(id) }
   fun discardTransient(id: String) {
     val capture = synchronized(lock) {
       transient.remove(id)

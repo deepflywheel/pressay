@@ -430,6 +430,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     endDictionaryObservation()
     // A press still held when the keyboard leaves never started a capture: drop it with nothing to cancel.
     if pendingPressAuth != nil, activeRequestId == nil { resetVoiceControls(feedback: .idle) }
+    if activeRequestId != nil && !hostWakeAttempted { abortActiveRun() }
     keyboardVisible = false
     clearNotices()
     defaults.set(false, forKey: "keyboard_visible")
@@ -487,6 +488,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var levelToken: Int32?
 
   /// Read-only prompt at the top of the keyboard: Only one item can be selected at a time; actions are returned with the ID, and clicks after expiration will be discarded.
+  private var retryState: String?
   private var speechFallbackShownFor: String?
 
   private enum NoticeKind {
@@ -2470,6 +2472,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       if voiceMode == .command, let scope = frozenScope, let selection = frozenSelection { rewrite = (selection, scope) }
       PressayRunStore.mark(.commit, requestId: requestId, atTicks: voiceConfirmedAtTicks, outputLanguage: outputLanguage,
                            rewrite: rewrite)
+    case "retry":
+      PressayRunStore.mark(.retry, requestId: requestId, atTicks: DispatchTime.now().uptimeNanoseconds)
     case "stop":
       PressayRunStore.mark(.stop, requestId: requestId, atTicks: voiceStoppedAtTicks)
     default:
@@ -2536,7 +2540,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           self.resetVoiceControls(feedback: .idle)
           return
         }
-        if Date() >= self.resultDeadline {
+        if self.retryState == nil && Date() >= self.resultDeadline {
           timer.invalidate()
           // Timeout cancellation will go through the cancel channel, and the host app will not report as a failure; simply write "no delivery" in the log, and that's it for the keyboard entry.
           self.reportRunTerminal(name: "run_failed", reason: "timeout")
@@ -2627,7 +2631,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           self.partialText = ""
           self.lastLivePayload = ""
           self.resetVoiceControls(feedback: .success, resetAfter: 1.2)
-          if truncated {
+          if let review = metadata?["truncation"] as? String, ["check_translation", "check_raw", "check_dictation"].contains(review) {
+            self.showNotice(.truncated, text: self.localized(review), action: nil, seconds: Self.readVisibleSeconds)
+          } else if truncated {
             self.showNotice(.truncated, text: self.localized("microphone_truncated"), action: nil, seconds: Self.readVisibleSeconds)
           }
         }
@@ -2781,6 +2787,25 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     extendResultDeadline(40)
     guard let data = raw.data(using: .utf8),
           let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+    if let retry = payload["retryState"] as? String, activeRequestId == requestId, keyboardVisible, retry != retryState {
+      retryState = retry
+      dropNotice(.quotaBackup)
+      let running = retry == "running"
+      let transient = payload["transientAudio"] as? Bool == true
+      showNotice(.quotaBackup, text: localized(running ? "asr_running" : transient ? "asr_temporary" : "asr_failed"),
+                 action: localized(running ? "asr_cancel" : "asr_retry"), seconds: nil, tone: running ? "info" : "warning") { [weak self] in
+        guard let self, self.activeRequestId == requestId, self.retryState == retry else { return }
+        guard !running, self.keyboardVisible, !self.secureInput,
+              self.voiceMode != .command || (self.currentDocumentIdentifier != nil &&
+                self.currentDocumentIdentifier == self.lastDocument && !self.writingContext.isEmpty &&
+                self.writingContext == self.readWritingContext() &&
+                (self.frozenSelection ?? "") == (self.textDocumentProxy.selectedText ?? "")) else {
+          self.abortActiveRun()
+          return
+        }
+        self.postRequest(action: "retry", requestId: requestId)
+      }
+    }
     if payload["speechFallback"] as? Bool == true, activeRequestId == requestId,
        speechFallbackShownFor != requestId, keyboardVisible {
       speechFallbackShownFor = requestId
@@ -2806,6 +2831,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     activeRequestId = nil
     completedBeforeAttachment = false
     historyRunAuth = nil
+    retryState = nil
     speechFallbackShownFor = nil
     dropNotice(.quotaBackup)
     // This run ends here (deliverables, obsolescence, failure, cancellation, timeout all pass through here): The context from the initiation is not retained for the next round.
@@ -3429,6 +3455,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // The focus shifts to another input box: The old group characters are no longer in the current host, and the buffer is discarded according to the new level.
     let document = currentDocumentIdentifier
     if document != lastDocument {
+      if keyboardVisible, document != nil, lastDocument != nil, activeRequestId != nil { abortActiveRun() }
       clearNotices()
       // Another input field: the latest dictation is not undoable here.
       dictationUndo.clear()

@@ -643,7 +643,7 @@ it('取消会撤销实时截止，下一条采音通道不会被旧截止关闭'
   nextChannel.cancel();
 });
 
-it('实时截止保留正在执行的文件请求，文件胜出后不再触发实时失败', async () => {
+it('共同截止后忽略迟到的文件结果', async () => {
   let recovered!: (value: { text: string; ticket: null }) => void;
   const events = {
     ...callbacks(),
@@ -660,18 +660,16 @@ it('实时截止保留正在执行的文件请求，文件胜出后不再触发�
   channel.stop();
   await vi.advanceTimersByTimeAsync(speechRealtimeDeadlineMs(0));
 
-  expect(events.onError).not.toHaveBeenCalled();
+  expect(events.onError).toHaveBeenCalledOnce();
   recovered({ text: '完整文件恢复的正文', ticket: null });
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(events.onResult).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ refinedText: '完整文件恢复的正文' }),
-  );
+  expect(events.onResult).not.toHaveBeenCalled();
 
   await vi.advanceTimersByTimeAsync(145_000);
 
-  expect(events.onError).not.toHaveBeenCalled();
-  expect(events.onResult).toHaveBeenCalledOnce();
+  expect(events.onError).toHaveBeenCalledOnce();
+  expect(events.onResult).not.toHaveBeenCalled();
 });
 
 /** The complete file is an independent sampling branch; the old truncated tests remain as calls without preservation capabilities. */

@@ -6,6 +6,7 @@ import { ApiError } from './api-error';
 import { makeUuid } from './uuid';
 
 export interface RecordingRecoveryOptions {
+  manualRetry?: boolean;
   token: string;
   current(): boolean;
   hints: string[];
@@ -121,7 +122,8 @@ async function recover(
   if (!manifest.sampleCount || !manifest.sha256) throw unavailable();
   // Proactive re-identification of existing conclusions (textual or silent): The previous attempt has been concluded, switching to a new attempt identity.
   const concluded = manifest.noSpeech === true || manifest.recoveredText !== undefined;
-  let requestId = forced && concluded ? makeUuid() : (manifest.attemptRequestId ?? id);
+  let requestId =
+    options.manualRetry || (forced && concluded) ? makeUuid() : (manifest.attemptRequestId ?? id);
   const grant = async () => {
     manifest = await update({ attemptRequestId: requestId });
     const response = await grantSpeechFile(
@@ -152,7 +154,13 @@ async function recover(
   let text: string;
   options.onStep?.('request');
   try {
-    text = await mobileRecordings.upload(id, response.grant, response.terms, hints, options.token);
+    text = await mobileRecordings.upload(
+      id,
+      options.manualRetry ? { ...response.grant, manualRetry: true } : response.grant,
+      response.terms,
+      hints,
+      options.token,
+    );
   } catch (error) {
     check();
     if (error instanceof FileTranscriptionError && error.outcome === 'rejected')
@@ -211,15 +219,35 @@ export class RecordingSession {
     this.sealed = true;
     return mobileRecordings.seal(this.id, complete);
   }
+  async prepareRetry(): Promise<boolean> {
+    await inflight.get(this.id)?.catch(() => undefined);
+    const manifest = await this.readManifest();
+    if (
+      !this.active ||
+      !this.options.current() ||
+      !manifest ||
+      manifest.state !== 'sealed' ||
+      manifest.cancelled ||
+      manifest.noSpeech ||
+      !manifest.sampleCount ||
+      !manifest.sha256
+    )
+      return false;
+    this.recoveryCancelled = false;
+    this.recoveryAbort = null;
+    return true;
+  }
   recover(
     deferComplete = false,
     onStep?: RecordingRecoveryOptions['onStep'],
+    manualRetry = false,
   ): Promise<RecordingManifest> {
     this.recoveryAbort ??= new AbortController();
     return recoverRecording(
       this.id,
       {
         ...this.options,
+        manualRetry,
         ...(onStep ? { onStep } : {}),
         signal: this.recoveryAbort.signal,
         ...(this.allowTransient ? { readManifest: () => this.readManifest() } : {}),

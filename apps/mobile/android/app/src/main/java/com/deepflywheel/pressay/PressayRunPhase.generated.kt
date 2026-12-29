@@ -37,9 +37,10 @@ enum class PressayRunPhase(val wireValue: String) {
 object PressaySpeechFallback {
   const val MAX_PENDING_CHUNKS = 2L
   const val CHUNK_MS = 3000L
-  const val BASE_DELAY_MS = 6000L
-  const val DURATION_STEP_MS = 30000L
-  const val DELAY_STEP_MS = 500L
+  const val BASE_DELAY_MS = 1000L
+  const val WAIT_NOTICE_MS = 2000L
+  const val AUTOMATIC_ASR_MS = 15000L
+  const val REVIEW_NOTICE_MS = 5000L
   const val FILE_GRANT_TIMEOUT_MS = 10000L
   const val FILE_REQUEST_TIMEOUT_MS = 40000L
 }
@@ -63,8 +64,8 @@ object PressaySpeechContinuity {
 
 object PressaySegmentedSpeechTiming {
   const val SHORT_RECORDING_MS = 10000L
-  const val SHORT_ASR_MS = 500L
-  const val LONG_ASR_MS = 1000L
+  const val SHORT_ASR_MS = 15000L
+  const val LONG_ASR_MS = 15000L
   const val REFINE_TIMEOUT_MS = 8000L
 }
 

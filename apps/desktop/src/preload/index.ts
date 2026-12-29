@@ -125,6 +125,7 @@ const bridge: DesktopBridge = {
       ipcRenderer.invoke('voice:recording-seal', runId, complete, frames, samples),
     cancelFileRecovery: (runId) => ipcRenderer.invoke('voice:file-cancel', runId),
     prepareFileRecovery: (runId) => ipcRenderer.invoke('voice:file-prepare', runId),
+    retryFile: (runId) => ipcRenderer.invoke('voice:file-retry', runId),
     recoverFile: (runId) => ipcRenderer.invoke('voice:file-recover', runId),
     onRecordingConfirmed: (listener) => subscribe('voice:recording-confirmed', listener),
     openChannel: (avoidProvider) => ipcRenderer.invoke('voice:open-channel', avoidProvider),

@@ -115,7 +115,11 @@ export class VoiceDelivery {
     const preflight = await this.resolveDeliveryTarget(attempt, isCancelled);
     if (!preflight || isCancelled()) return { outcome: 'aborted' };
     if (!preflight.ok) {
-      if (preflight.reason === 'pressay-surface' && this.acceptsOwnWindowDelivery(outcome)) {
+      if (
+        preflight.reason === 'pressay-surface' &&
+        !attempt.target &&
+        this.acceptsOwnWindowDelivery(outcome)
+      ) {
         const own = await this.deliverIntoOwnWindow(attempt, isCancelled);
         if (own === 'aborted') return { outcome: 'aborted' };
         if (own === 'inserted') {
@@ -134,13 +138,7 @@ export class VoiceDelivery {
       );
     }
 
-    /*
-     * Oral and translation follow the current focus, no editable evidence required:
-     * For Document controls like Windows Word text documents, no Value/TextEdit evidence is available. Therefore, write them as usual.
-     * Only when the focus is clearly set, no injection occurs when reading-only: Chromium also uses the paste key on read-only text to access the clipboard.
-     * Paste and it is deemed written, the result hidden in history; now handed over to the clipboard and notifications.
-     * Oral instruction only recognizes explicit read-only (readOnlyFocus) reported in three states: the false value of the macOS helper still cannot be determined.
-     */
+    // Only deliver to the original focused control.
     if (
       outcome.selection !== undefined ? preflight.explicitlyNonEditable : preflight.readOnlyFocus
     ) {
@@ -401,8 +399,20 @@ export class VoiceDelivery {
 
     if (block === 'secure' || block === 'accessibility-denied')
       return { ok: false, reason: block, appName };
+    if (!block && (raw['readOnly'] === true || (!observation.target && raw['editable'] === false)))
+      return { ok: true, explicitlyNonEditable: true, readOnlyFocus: true, target: null, appName };
     if (block === 'pressay') return { ok: false, reason: 'pressay-surface', appName };
     if (block === 'no-external-app') return { ok: false, reason: 'target-lost', appName };
+    const current = observation.target;
+    if (
+      !frozen?.id ||
+      !current ||
+      current.id !== frozen.id ||
+      current.appBundleId !== frozen.appBundleId ||
+      current.appPid !== frozen.appPid ||
+      current.windowId !== frozen.windowId
+    )
+      return { ok: false, reason: 'target-lost', appName };
     if (process.platform === 'darwin' && observation.appPid) {
       attempt.dispatchTarget = {
         expectedAppPid: observation.appPid,

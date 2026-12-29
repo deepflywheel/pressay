@@ -1,6 +1,6 @@
 package com.deepflywheel.pressay
 
-import kotlin.math.ceil
+
 
 /** Synonymous with contracts/speech-fallback; parameter values are only derived from the generated projections. */
 object PressaySpeechFallbackPolicy {
@@ -16,10 +16,8 @@ object PressaySpeechFallbackPolicy {
     val confirmedAudioMs = (processedAudioMs - leadingSilenceMs).coerceIn(0.0, submittedAudioMs)
     return submittedAudioMs - confirmedAudioMs
   }
-  fun delayMs(durationMs: Double): Long = PressaySpeechFallback.BASE_DELAY_MS +
-    ceil(durationMs / PressaySpeechFallback.DURATION_STEP_MS).toLong() * PressaySpeechFallback.DELAY_STEP_MS
-  fun realtimeWaitMs(durationMs: Double): Long = delayMs(durationMs) +
-    PressaySpeechFallback.FILE_GRANT_TIMEOUT_MS + PressaySpeechFallback.FILE_REQUEST_TIMEOUT_MS
+  fun delayMs(durationMs: Double): Long = PressaySpeechFallback.BASE_DELAY_MS
+  fun realtimeWaitMs(durationMs: Double): Long = PressaySpeechFallback.AUTOMATIC_ASR_MS
 
   /** Authorization retry backoff; repeated use of the last item. The rate limit per minute is far lower than Grant's 30 requests per minute. */
   private val GRANT_RETRY_BACKOFF_MS = longArrayOf(1_000, 2_000, 3_000)

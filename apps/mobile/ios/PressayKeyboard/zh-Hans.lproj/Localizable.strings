@@ -51,3 +51,11 @@
 "learn_all" = "全部撤销";
 "learn_done" = "已撤销词典更改";
 "learn_failed" = "未能撤销，请到词典查看";
+"check_translation" = "原文可能未识别完整，请核对译文。";
+"check_raw" = "未能完成整理，内容可能不完整，请核对。";
+"check_dictation" = "部分内容可能未识别完整，请核对。";
+"asr_failed" = "识别失败";
+"asr_temporary" = "识别失败，离开后录音将丢弃";
+"asr_retry" = "重试";
+"asr_running" = "正在重新识别……";
+"asr_cancel" = "取消";

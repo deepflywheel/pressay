@@ -66,6 +66,7 @@ import type {
 } from './VoiceRunPolicy';
 import type { RunFailureReason } from './RunEvents';
 import {
+  SPEECH_FALLBACK,
   SEGMENTED_SPEECH_TIMING,
   SPEECH_TICKET,
   SPEECH_TIMING,
@@ -131,6 +132,7 @@ export interface RunResult {
   /** Stable transcript of the run (committed + pending); a command takes it as the instruction verbatim. */
   transcript: string;
   quality: string;
+  partialAsr?: boolean;
   /** Server run id (a UUID): the keyboard history row's id, like Android. */
   runId: string;
   /** Word count and language from the server's `refined` message; history rows never estimate them. */
@@ -163,6 +165,7 @@ export interface VoiceSessionCallbacks {
   onEmpty?(): void;
   /** The run carries on from the local recording, slower (Android `onSpeechFallback`); `quota` when the free
    * quota ran out. */
+  onRetry?(temporary: boolean): void;
   onFallback?(quota: boolean): void;
 }
 
@@ -374,6 +377,10 @@ export class ImeVoiceSession {
   private stopping = false;
 
   /** The main app is capturing this run: it keeps recording while the keyboard is hidden or the screen locked. */
+  get transferringCapture(): boolean {
+    return this.handoff !== null;
+  }
+
   get hostCaptureActive(): boolean {
     return this.hostLink?.active === true;
   }
@@ -645,6 +652,24 @@ export class ImeVoiceSession {
     if (!this.checkLogin()) return;
     this.stopping = true;
     this.stoppedAt = Date.now();
+    this.schedule(
+      () => {
+        if (!this.terminated) this.callbacks.onFallback?.(this.quotaBackup);
+      },
+      SPEECH_FALLBACK.waitNoticeMs,
+      'slowNotice',
+    );
+    this.schedule(
+      () => {
+        if (this.terminated || this.asrWinner !== null) return;
+        this.diagnostics.endFinish('timeout');
+        this.cancelFileAttempt();
+        if (!this.finishPartial())
+          this.fail('refineTimeout', 'timeout', 'service_unavailable', false);
+      },
+      SPEECH_FALLBACK.automaticAsrMs,
+      'automaticDeadline',
+    );
     await this.finishHostCapture();
     if (this.terminated) return;
     this.stopped = true;
@@ -683,7 +708,10 @@ export class ImeVoiceSession {
     if (this.canRecoverFile())
       this.schedule(
         () => this.startFileRace(),
-        speechFallbackDelayMs(this.stoppedAt - this.startedAt),
+        Math.max(
+          0,
+          this.stoppedAt + speechFallbackDelayMs(this.stoppedAt - this.startedAt) - Date.now(),
+        ),
         'fallback',
       );
   }
@@ -1157,6 +1185,7 @@ export class ImeVoiceSession {
         const result: RunResult = {
           text: refined,
           transcript: this.committedRaw + this.pendingSegment,
+          partialAsr: this.deadline,
           quality: String(message.quality ?? 'formatted'),
           runId: this.runId,
           wordCount:
@@ -1253,8 +1282,12 @@ export class ImeVoiceSession {
       case 'finalized':
         if (!this.finishRequested) return this.fail('earlyEnd');
         if (this.knownAudioGap || this.coverage.unsafe(false)) return this.truncate();
+        if (!this.sentFinalLength && this.fileAttempt !== null) {
+          this.diagnostics.reportRealtime('finish', 'empty');
+          this.dropRealtime();
+          return;
+        }
         this.providerFinalized = true;
-        this.clearTimer('asrDeadline');
         this.diagnostics.endFinish('finalized');
         // A complete final covering the whole recording (every frame plus the tail went out before finish).
         this.diagnostics.reportRealtime('finish', this.sentFinalLength > 0 ? 'succeeded' : 'empty');
@@ -1322,29 +1355,25 @@ export class ImeVoiceSession {
     for (const message of this.adapter!.finishMessages()) this.providerSocket?.send(message);
     // asrFinishWaitMs counts from the provider finish until this attempt ends.
     this.diagnostics.beginFinish();
-    if (this.segmented) {
-      const timing = SEGMENTED_SPEECH_TIMING;
-      const budget =
-        this.stoppedAt - this.startedAt < timing.SHORT_RECORDING_MS
-          ? timing.SHORT_ASR_MS
-          : timing.LONG_ASR_MS;
-      this.schedule(
-        () => {
-          if (this.providerFinalized || this.terminated || this.realtimeDropped) return;
-          this.diagnostics.endFinish('timeout');
-          this.diagnostics.reportRealtime('finish', 'timeout');
-          if (!this.formedText()) return this.fail(STREAM_LOST_MESSAGE, 'timeout');
-          if (this.knownAudioGap || this.coverage.unsafe(true, this.pendingSegment))
-            return this.truncate();
-          this.deadline = true;
-          this.providerFinalized = true;
-          this.claimRealtimeWin();
-          this.sendStop();
-        },
-        Math.max(0, this.stoppedAt + budget - Date.now()),
-        'asrDeadline',
-      );
-    }
+  }
+
+  private finishPartial(): boolean {
+    if (
+      this.terminated ||
+      this.asrWinner ||
+      !this.stopped ||
+      this.mode === 'command' ||
+      !this.formedText().trim()
+    )
+      return false;
+    this.deadline = true;
+    this.knownAudioGap = false;
+    this.providerFinalized = true;
+    this.claimRealtimeWin();
+    if (!this.realtimeDropped && this.segmented && this.pressayReady && this.pressaySocket)
+      this.sendStop();
+    else this.deliverLocalTranscript();
+    return true;
   }
 
   /**
@@ -1770,6 +1799,7 @@ export class ImeVoiceSession {
     const result: RunResult = {
       text,
       transcript,
+      partialAsr: this.deadline,
       quality: 'raw_recovery',
       runId: this.runId,
       wordCount: countWords(text),
@@ -1823,6 +1853,14 @@ export class ImeVoiceSession {
       this.enterFileMode(message);
       return;
     }
+    if (
+      this.stopped &&
+      this.asrWinner === null &&
+      this.failureCode !== 'client_unsupported' &&
+      (allowFile || result === 'timeout') &&
+      (this.finishPartial() || this.offerRetry())
+    )
+      return;
     // The audio stays for file transcription from History; it is complete only if the user had stopped.
     this.sealRecording(this.stopped);
     // Short utterances can still be meaningful. Only drop a failed capture with no samples.
@@ -1844,7 +1882,6 @@ export class ImeVoiceSession {
   private failureReason: RunFailureReason = 'service_unavailable';
   /** The ticket was refused for quota: the file recovery is the free plan's slower backup. */
   private quotaBackup = false;
-  private fallbackAnnounced = false;
 
   private recoveryForKeyboard(): KeyboardRecovery | undefined {
     if (this.needsApp) return 'open_app';
@@ -1984,7 +2021,7 @@ export class ImeVoiceSession {
     hilog.warn(0x5052, 'PressayIme', 'realtime failed, continuing from the local recording');
     this.fileMode = true;
     this.fileFailureMessage = message;
-    this.clearAllTimers();
+    if (!this.stopping && !this.stopped) this.clearAllTimers();
     this.dropRealtime();
     if (this.stopped) {
       void this.recoverFromFile();
@@ -2022,18 +2059,57 @@ export class ImeVoiceSession {
    * One automatic file attempt: the only path in file mode, or a race against realtime after the fallback delay.
    * Its own timer bounds it; realtime timers keep running during a race.
    */
+  private manual = false;
+  retryReady = false;
+
+  private offerRetry(): boolean {
+    if (this.retryReady) return true;
+    if (
+      !this.callbacks.onRetry ||
+      this.terminated ||
+      !this.sameLogin() ||
+      !this.auth ||
+      this.asrWinner ||
+      this.fileEmpty ||
+      this.formedText() ||
+      !this.recording ||
+      !this.recorder ||
+      this.recorder.discarded ||
+      !this.recorder.sampleCount ||
+      !this.confirmed ||
+      !this.stopped ||
+      this.serverFileCapability === false ||
+      this.failureCode === 'client_unsupported'
+    )
+      return false;
+    this.sealRecording(true);
+    if (!this.recorderSealedComplete) return false;
+    this.retryReady = true;
+    this.dropRealtime();
+    this.clearAllTimers();
+    this.cancelFileAttempt();
+    this.abandonFileTask();
+    this.callbacks.onRetry(this.recording.store.retention(this.auth.ownerId) === 'none');
+    return true;
+  }
+
+  retryFile(): void {
+    if (this.terminated || !this.retryReady || !this.checkLogin()) return;
+    this.retryReady = false;
+    this.manual = true;
+    this.fileMode = true;
+    void this.recoverFromFile();
+  }
+
   private async recoverFromFile(): Promise<void> {
     if (this.fileAttempt !== null || !this.checkLogin()) return;
     const attempt: FileAttempt = { cancelled: false, session: null };
     this.fileAttempt = attempt;
-    if (!this.fallbackAnnounced) {
-      this.fallbackAnnounced = true;
-      this.callbacks.onFallback?.(this.quotaBackup);
-    }
-    this.fileTimer = setTimeout(
-      () => this.endFileAttempt(attempt, null, 'timeout'),
-      FILE_RECOVERY_TIMEOUT_MS,
-    );
+    if (!this.manual)
+      this.fileTimer = setTimeout(
+        () => this.endFileAttempt(attempt, null, 'timeout'),
+        FILE_RECOVERY_TIMEOUT_MS,
+      );
     this.sealRecording(true);
     this.diagnostics.beginFile();
     try {
@@ -2087,6 +2163,13 @@ export class ImeVoiceSession {
     )
       return this.deliverLocalTranscript();
     const done = this.callbacks.onDone;
+    if ((outcome === 'no_speech' || outcome === null) && this.finishPartial()) return;
+    if (
+      outcome === null &&
+      ['timeout', 'error', 'unavailable'].includes(failure) &&
+      this.offerRetry()
+    )
+      return;
     if (outcome === 'no_speech') this.discardSilentRecording();
     this.close();
     this.callbacks.onPhase('idle');
@@ -2110,7 +2193,9 @@ export class ImeVoiceSession {
     if (!manifest || manifest.state !== 'sealed' || manifest.cancelled)
       throw new FileAttemptError('recording_invalid');
     if (!manifest.sampleCount) throw new FileAttemptError('recording_empty');
-    const requestId = manifest.attemptRequestId ?? id;
+    const requestId = this.manual
+      ? util.generateRandomUUID(false)
+      : (manifest.attemptRequestId ?? id);
     recordings.update(auth.ownerId, id, { attemptRequestId: requestId });
     this.diagnostics.reportFile('grant');
     const granted = await this.postJson(
@@ -2138,6 +2223,7 @@ export class ImeVoiceSession {
       (session) => {
         attempt.session = session;
       },
+      this.manual,
     );
     // An empty file transcript while realtime is still live does not end the run: realtime may still hold text
     // (the other clients wait for it too). Record it and let realtime finish; if realtime then fails, the run

@@ -88,21 +88,13 @@ describe('桌面完整录音与文件恢复', () => {
       };
       channel.stop();
       await vi.advanceTimersByTimeAsync(0);
-      expect(finishBudget).toBe(500);
+      expect(finishBudget).toBe(15_000);
       if (kind === 'late end') end();
-      if (kind === 'missing event' || kind === 'missing tail')
-        expect(events.onRuntime).toHaveBeenCalledWith(
-          expect.objectContaining({
-            event: 'recovery_decision',
-            action: 'file_recovery',
-            reason: kind === 'missing event' ? 'receipt_mismatch' : 'deadline_tail',
-          }),
-        );
-      const safe = kind === 'covered' || kind === 'late end';
-      expect(events.onFileRecovery).toHaveBeenCalledTimes(safe ? 0 : 1);
-      const stops = socket.sent.map((v) => JSON.parse(String(v))).filter((v) => v.type === 'stop');
-      expect(stops).toHaveLength(safe ? 1 : 0);
-      if (safe) expect(stops[0].completion).toBe('deadline');
+      expect(events.onFileRecovery).toHaveBeenCalledOnce();
+      expect(
+        socket.sent.map((v) => JSON.parse(String(v))).filter((v) => v.type === 'stop'),
+      ).toHaveLength(0);
+      expect(events.onResult).not.toHaveBeenCalled();
       channel.dispose();
     },
   );
@@ -193,11 +185,14 @@ describe('桌面完整录音与文件恢复', () => {
     expect(events.onResult).not.toHaveBeenCalled();
     if (!safe)
       expect(events.onRuntime).toHaveBeenCalledWith(
-        expect.objectContaining({ event: 'realtime_asr_attempt', result: 'incomplete' }),
+        expect.objectContaining({
+          event: 'realtime_asr_attempt',
+          result: kind === '截止' ? 'timeout' : 'incomplete',
+        }),
       );
     channel.dispose();
   });
-  it('实时尾部未确认且文件恢复失败，不回退为截断成功', async () => {
+  it('文件恢复失败时保留实时尾部并标记部分交付', async () => {
     const events = recordingCallbacks();
     events.onFileRecovery.mockRejectedValueOnce(new Error('offline'));
     const channel = new AudioChannel(null, events as AudioChannelCallbacks);
@@ -210,8 +205,13 @@ describe('桌面完整录音与文件恢复', () => {
     speech.emit({ runId: 'run-1', type: 'partial', text: '后半段' });
     channel.stop();
     await vi.advanceTimersByTimeAsync(0);
-    expect(events.onError).toHaveBeenCalledOnce();
-    expect(events.onResult).not.toHaveBeenCalled();
+    expect(events.onError).not.toHaveBeenCalled();
+    expect(events.onResult).toHaveBeenCalledWith(
+      expect.objectContaining({ refinedText: '前半段后半段' }),
+    );
+    expect(events.onRuntime).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'result_ready', coverage: 'partial' }),
+    );
     channel.dispose();
   });
   it('预录占用样本额度，硬停送达前超出的帧不落盘也不上传，照常封口', async () => {
@@ -1050,6 +1050,46 @@ describe('桌面完整录音与文件恢复', () => {
 
     expect(events.onResult).toHaveBeenCalledOnce();
   });
+  it('keeps retry scoped to a sealed recording and ignores stale results after cancellation', async () => {
+    let accept!: (value: boolean) => void;
+    let finish!: (value: { text: string; ticket: null }) => void;
+    const events = {
+      ...recordingCallbacks(),
+      onFileRetry: vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            accept = resolve;
+          }),
+      ),
+      onFileRecovery: vi
+        .fn<NonNullable<AudioChannelCallbacks['onFileRecovery']>>()
+        .mockResolvedValueOnce(null)
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finish = resolve;
+            }),
+        ),
+    };
+    const channel = new AudioChannel(null, events as AudioChannelCallbacks);
+    channel.confirmRecording();
+    await failRealtimeBeforeRecording(channel);
+    frame(channel);
+    channel.stop();
+    await vi.advanceTimersByTimeAsync(15001);
+    expect(events.onFileRetry).toHaveBeenCalledOnce();
+    expect(events.onFileRecovery).toHaveBeenCalledOnce();
+    accept(true);
+    await vi.advanceTimersByTimeAsync(180000);
+    expect(events.onFileRecovery).toHaveBeenCalledTimes(2);
+    expect(events.onRecordingSeal).toHaveBeenCalledOnce();
+    expect(events.onError).not.toHaveBeenCalled();
+    channel.cancel();
+    finish({ text: 'late', ticket: null });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events.onResult).not.toHaveBeenCalled();
+  });
+
   it('文件恢复等待中取消，迟到结果不能创建通道或自动交付', async () => {
     const events = recordingCallbacks();
     let resolve!: (value: Awaited<ReturnType<typeof events.onFileRecovery>>) => void;

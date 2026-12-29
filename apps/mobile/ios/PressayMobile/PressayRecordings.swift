@@ -64,6 +64,14 @@ final class PressayRecordings: NSObject {
   private let lock = NSLock()
   private var uploads: [String: URLSessionDataTask] = [:]
   private let noRedirect = RecordingNoRedirect()
+  private lazy var retrySession: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.urlCache = nil
+    configuration.httpCookieStorage = nil
+    configuration.timeoutIntervalForRequest = .greatestFiniteMagnitude
+    configuration.timeoutIntervalForResource = .greatestFiniteMagnitude
+    return URLSession(configuration: configuration, delegate: noRedirect, delegateQueue: nil)
+  }()
   private lazy var session: URLSession = {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.urlCache = nil; configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -187,7 +195,8 @@ final class PressayRecordings: NSObject {
         var request = URLRequest(url: url.url!); request.httpMethod = "POST"; request.httpBody = body
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         guard captured == self.binding() else { throw NSError(domain: "RecordingOwner", code: 1) }
-        let task = self.session.dataTask(with: request) { data, response, error in
+        let transport = value["manualRetry"] as? Bool == true ? self.retrySession : self.session
+        let task = transport.dataTask(with: request) { data, response, error in
           self.lock.lock(); self.uploads.removeValue(forKey: id); self.lock.unlock()
           guard captured == self.binding() else { reject("recording_unavailable", "Recording owner unavailable", nil); return }
           guard error == nil, let response = response as? HTTPURLResponse else { reject("file_unknown", "File transcription result unknown", nil); return }

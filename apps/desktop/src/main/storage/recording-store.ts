@@ -628,6 +628,9 @@ export class RecordingStore extends EventEmitter {
     }
   }
   /** Only accept recordings that are currently available in the account and have not yet been restored to the final version; no upload will be triggered. */
+  isTransient(id: string): boolean {
+    return this.transient.has(id);
+  }
   canRecover(id: string): boolean {
     if (!this.scope.guard().valid() || !this.scope.directory) return false;
     try {

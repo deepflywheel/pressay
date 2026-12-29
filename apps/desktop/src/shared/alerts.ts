@@ -88,6 +88,8 @@ export const ALERT_ACTION_SCHEMA = z.enum([
   // Abrupt deletion of the step reachable on the acknowledgment. The deletion applies to the line frozen on this acknowledgment, not to the opened history page.
   'delete-run',
   'undo-learning',
+  'retry-speech',
+  'cancel-speech',
   'view-recording',
 ]);
 export type AlertAction = z.infer<typeof ALERT_ACTION_SCHEMA>;
@@ -110,6 +112,7 @@ export const ALERT_IDS = {
 
   // Results within one run
   keptInHistory: 'run.kept-in-history',
+  retrySpeech: 'run.retry-speech',
   failed: 'run.failed',
   // No accessibility permissions, unable to determine the input field without speaking, separate from run.failed: it is not a failure, but the product refuses to record here.
   // The rejection of the secure input field itself is silent, with no feedback.
@@ -237,6 +240,12 @@ export const ALERT_SPECS = {
     duration: 'read',
     level: 'neutral',
   },
+  [ALERT_IDS.retrySpeech]: {
+    tier: 'receipt',
+    scope: 'run',
+    duration: 'persistent',
+    level: 'warning',
+  },
   [ALERT_IDS.failed]: {
     tier: 'receipt',
     scope: 'run',
@@ -362,6 +371,7 @@ export const PERSISTENT_ALERT_DISMISSAL: Record<
   [ALERT_IDS.speechReconnecting]: ['state-recovered', 'run-scope-cleared', 'user-dismissed'],
   [ALERT_IDS.speechFallback]: ['state-recovered', 'run-scope-cleared', 'user-dismissed'],
   [ALERT_IDS.quotaExhausted]: ['state-recovered', 'owner-changed', 'user-dismissed'],
+  [ALERT_IDS.retrySpeech]: ['run-scope-cleared', 'action-accepted', 'user-dismissed'],
   [ALERT_IDS.injectFallback]: ['run-scope-cleared', 'user-dismissed'],
   [ALERT_IDS.deliveryBlocked]: ['run-scope-cleared', 'action-accepted', 'user-dismissed'],
   [ALERT_IDS.updateReady]: ['state-recovered', 'action-accepted', 'user-dismissed'],

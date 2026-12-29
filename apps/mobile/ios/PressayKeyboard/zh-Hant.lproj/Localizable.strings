@@ -51,3 +51,11 @@
 "learn_all" = "全部復原";
 "learn_done" = "已復原詞典變更";
 "learn_failed" = "未能復原，請到詞典查看";
+"check_translation" = "原文可能未辨識完整，請核對譯文。";
+"check_raw" = "未能完成整理，內容可能不完整，請核對。";
+"check_dictation" = "部分內容可能未辨識完整，請核對。";
+"asr_failed" = "辨識失敗";
+"asr_temporary" = "辨識失敗，離開後將捨棄錄音";
+"asr_retry" = "重試";
+"asr_running" = "正在重新辨識……";
+"asr_cancel" = "取消";

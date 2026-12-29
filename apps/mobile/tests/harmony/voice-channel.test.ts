@@ -111,15 +111,18 @@ it.each(['dictation', 'translation'])(
     voice.onProviderEvent({ kind: 'transcript', isFinal: false, text: '丙' });
     Object.assign(voice, {
       active: true,
-      stopped: true,
-      stoppedAt: Date.now(),
+      confirmed: true,
+      closeMicrophone: async () => {},
+      finishHostCapture: async () => {},
+      callbacks: { ...voice.callbacks, onPhase: vi.fn() },
       startedAt: Date.now() - 1000,
       adapter: { finishMessages: () => [] },
       drain: () => true,
     });
-    voice.notifyStopped();
-    voice.finishProvider();
-    await vi.advanceTimersByTimeAsync(500);
+    await voice.stop();
+    await vi.advanceTimersByTimeAsync(14999);
+    expect(messages().some((message) => message.type === 'stop')).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     voice.onProviderEvent({ kind: 'transcript', isFinal: true, text: '迟到' });
     await voice.textQueue;
     expect(messages()).toMatchObject([

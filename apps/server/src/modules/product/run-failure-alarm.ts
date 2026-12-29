@@ -67,6 +67,16 @@ export function countRealtimeAsrFailure(signal: RunTerminalSignal): void {
   if (
     !finishFailed &&
     delivered &&
+    (signal.realtimeAsrResult === 'succeeded' ||
+      (signal.realtimeAsrResult === 'superseded' && signal.fileAsrResult === 'succeeded')) &&
+    signal.speechTrace?.some(
+      (attempt) => attempt.kind === 'file_prepare' && attempt.trigger === 'race',
+    )
+  )
+    return;
+  if (
+    !finishFailed &&
+    delivered &&
     signal.fileAsrResult === 'succeeded' &&
     signal.realtimeAsrResult === 'rejected' &&
     signal.realtimeAsrFailureStep === 'grant' &&

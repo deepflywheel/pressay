@@ -114,6 +114,7 @@ final class PressayMobileRuntime: RCTEventEmitter {
   private var processDidServeKeyboardRun = false
   private var emittedKeyboardStarts = Set<String>()
   private var emittedKeyboardCommits = Set<String>()
+  private var emittedKeyboardRetries = [String: String]()
   private var emittedKeyboardStops = Set<String>()
   private var emittedKeyboardCancels = Set<String>()
   private var emittedQuotaNoticeAckId: String?
@@ -574,6 +575,7 @@ final class PressayMobileRuntime: RCTEventEmitter {
     defaults.removeObject(forKey: "keyboard_quota_notice_request_id")
     emittedKeyboardStarts.removeAll()
     emittedKeyboardCommits.removeAll()
+    emittedKeyboardRetries.removeAll()
     emittedKeyboardStops.removeAll()
     emittedKeyboardCancels.removeAll()
     emittedQuotaNoticeAckId = nil
@@ -1854,6 +1856,14 @@ final class PressayMobileRuntime: RCTEventEmitter {
         "stoppedAtTicks": (stop["atTicks"] as? String) ?? "0",
       ])
     }
+    if let retry = PressayRunStore.read(.retry, requestId: requestId)?["atTicks"] as? String,
+       !PressayRunStore.exists(.cancel, requestId: requestId), !PressayRunStore.exists(.abort, requestId: requestId),
+       emittedKeyboardRetries[requestId] != retry {
+      emittedKeyboardRetries[requestId] = retry
+      sendEvent(withName: "PressayKeyboardVoiceRequest", body: [
+        "action": "retry", "requestId": requestId, "ownerId": owner,
+      ])
+    }
     // cancel.json represents the cancel button on the keyboard, while abort.json is the system stop entry for the host app; both refer to "cancel" in JavaScript.
     if PressayRunStore.exists(.cancel, requestId: requestId) || PressayRunStore.exists(.abort, requestId: requestId),
        !emittedKeyboardCancels.contains(requestId) {
@@ -1889,6 +1899,7 @@ final class PressayMobileRuntime: RCTEventEmitter {
     PressayRunStore.removeDirectory(requestId: requestId)
     emittedKeyboardStarts.remove(requestId)
     emittedKeyboardCommits.remove(requestId)
+    emittedKeyboardRetries.removeValue(forKey: requestId)
     emittedKeyboardStops.remove(requestId)
     emittedKeyboardCancels.remove(requestId)
   }

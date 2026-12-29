@@ -17,23 +17,16 @@ export function speechPendingAudioMs(input: {
   return submittedAudioMs - confirmedAudioMs;
 }
 
-export function speechFallbackDelayMs(durationMs: number): number {
-  return (
-    SPEECH_FALLBACK.baseDelayMs +
-    Math.ceil(Math.max(0, durationMs) / SPEECH_FALLBACK.durationStepMs) *
-      SPEECH_FALLBACK.delayStepMs
-  );
+export function speechFallbackDelayMs(_durationMs: number): number {
+  return SPEECH_FALLBACK.baseDelayMs;
 }
 
-export function speechRealtimeDeadlineMs(durationMs: number): number {
-  return (
-    speechFallbackDelayMs(durationMs) +
-    SPEECH_FALLBACK.fileGrantTimeoutMs +
-    SPEECH_FALLBACK.fileRequestTimeoutMs
-  );
+export function speechRealtimeDeadlineMs(_durationMs: number): number {
+  return SPEECH_FALLBACK.automaticAsrMs;
 }
 
 export const SPEECH_FALLBACK_MAX_REALTIME_WAIT_MS =
   speechRealtimeDeadlineMs(SPEECH_FLOW_MAX_RUN_MS);
 export const SPEECH_FLOW_FINALIZATION_GRACE_MS =
-  Math.ceil(Math.max(30_000, SPEECH_FALLBACK_MAX_REALTIME_WAIT_MS + 2_000) / 1_000) * 1_000;
+  // Already released clients can still wait 65 seconds, plus scheduling slack.
+  67_000;

@@ -27,6 +27,7 @@ export async function transcribeRecordingFile(
   hints: unknown[],
   stillCurrent: () => boolean,
   register?: (session: rcp.Session | null) => void,
+  manual = false,
 ): Promise<string> {
   if (grant.provider !== 'elevenlabs' || grant.model !== 'scribe_v2' || grant.region !== 'us')
     throw fileFailure('file_unknown');
@@ -67,7 +68,7 @@ export async function transcribeRecordingFile(
   const session = rcp.createSession({
     requestConfiguration: {
       transfer: {
-        timeout: { connectMs: 15_000, transferMs: FILE_REQUEST_TIMEOUT_MS },
+        timeout: { connectMs: 15_000, transferMs: manual ? 0 : FILE_REQUEST_TIMEOUT_MS },
         autoRedirect: false,
       },
     },

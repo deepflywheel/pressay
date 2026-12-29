@@ -3,6 +3,10 @@ import { type ApiErrorCode, type DisplayLocale } from '@pressay/contracts';
 import runtimeLocalizations from './runtime-localizations.json';
 
 const en = {
+  'action.retry_speech': 'Retry',
+  'action.cancel_speech': 'Cancel',
+  'alert.retrying_speech': 'Recognizing again…',
+  'alert.discard_speech': 'Closing this message will discard the recording.',
   'action.retry_delete': 'Retry deletion',
   'alert.command_truncated_body':
     'The instruction may be incomplete because the recording was interrupted.',
@@ -13,6 +17,7 @@ const en = {
   'alert.delete_failed': 'Couldn’t delete this record. Try again.',
   'alert.action_failed': 'Couldn’t complete this action. Try again.',
   'alert.truncated_inserted_title': 'Text inserted; some content may be missing',
+  'alert.translation_check': 'The original may be incomplete. Check the translation.',
   'alert.truncated_inserted_body': 'The received text was inserted. Some content may be missing.',
   'alert.raw_truncated_inserted_body':
     'The original transcript was inserted without refinement. Some content may be missing.',
@@ -909,6 +914,10 @@ export type MessageKey = keyof typeof en;
 type Catalog = Record<MessageKey, string>;
 
 const zhCN: Catalog = {
+  'action.retry_speech': '重试',
+  'action.cancel_speech': '取消',
+  'alert.retrying_speech': '正在重新识别……',
+  'alert.discard_speech': '关闭提示将丢弃本次录音。',
   'action.retry_delete': '重试删除',
   'alert.command_truncated_body': '录音曾中断，指令可能不完整。',
   'action.view_recording': '查看录音',
@@ -917,8 +926,9 @@ const zhCN: Catalog = {
   'alert.delete_failed': '未能删除，请重试。',
   'alert.action_failed': '操作未能完成，请重试。',
   'alert.truncated_inserted_title': '文字已写入，内容可能不完整',
-  'alert.truncated_inserted_body': '已收到的文字已写入，部分内容可能没有收到。',
-  'alert.raw_truncated_inserted_body': '写入的是未经整理的原话，内容可能不完整。',
+  'alert.translation_check': '原文可能未识别完整，请核对译文。',
+  'alert.truncated_inserted_body': '部分内容可能未识别完整，请核对。',
+  'alert.raw_truncated_inserted_body': '未能完成整理，内容可能不完整，请核对。',
   'alert.truncated_copied_body': '内容可能不完整，未能自动写入，按 {shortcut} 粘贴。',
   'alert.raw_truncated_copied_body': '内容可能不完整，且未经整理。按 {shortcut} 粘贴。',
   'alert.truncated_blocked_body': '内容可能不完整，已收到的文字显示在下方，可以再次尝试复制。',
@@ -1706,6 +1716,10 @@ const zhCN: Catalog = {
 };
 
 const zhTW: Catalog = {
+  'action.retry_speech': '重試',
+  'action.cancel_speech': '取消',
+  'alert.retrying_speech': '正在重新辨識……',
+  'alert.discard_speech': '關閉提示將捨棄本次錄音。',
   'action.retry_delete': '重試刪除',
   'alert.command_truncated_body': '錄音曾中斷，指令可能不完整。',
   'action.view_recording': '查看錄音',
@@ -1714,6 +1728,7 @@ const zhTW: Catalog = {
   'alert.delete_failed': '未能刪除，請重試。',
   'alert.action_failed': '操作未能完成，請重試。',
   'alert.truncated_inserted_title': '文字已寫入，內容可能不完整',
+  'alert.translation_check': '原文可能未辨識完整，請核對譯文。',
   'alert.truncated_inserted_body': '已收到的文字已寫入，部分內容可能沒有收到。',
   'alert.raw_truncated_inserted_body': '寫入的是未經整理的原話，內容可能不完整。',
   'alert.truncated_copied_body': '內容可能不完整，未能自動寫入，按 {shortcut} 貼上。',
