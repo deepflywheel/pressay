@@ -51,3 +51,11 @@
 "learn_all" = "Undo all";
 "learn_done" = "Dictionary change undone";
 "learn_failed" = "Could not undo. Check dictionary.";
+"check_translation" = "The original may be incomplete. Check the translation.";
+"check_raw" = "Formatting failed. Check for missing content.";
+"check_dictation" = "Check for missing content.";
+"asr_failed" = "Recognition failed";
+"asr_temporary" = "Recognition failed. Leaving discards the recording.";
+"asr_retry" = "Retry";
+"asr_running" = "Recognizing again…";
+"asr_cancel" = "Cancel";

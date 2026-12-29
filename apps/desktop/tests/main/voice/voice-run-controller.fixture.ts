@@ -102,6 +102,7 @@ const desktopNotifications = {
   showRawDelivered: vi.fn(),
   showInsertedDelivery: vi.fn(),
   noteSpeechFallback: vi.fn(),
+  notePartialDelivery: vi.fn(),
   noteRealtimeQuotaAfterDelivery: vi.fn(),
   showSpeechResumed: vi.fn(),
   showSpeechReconnecting: vi.fn(),
@@ -534,7 +535,8 @@ export function setupVoiceRunControllerTest(): void {
     onboardingWindow = { isFocused: () => true };
     hubWindow = null;
     voiceRunController.setOnboardingShortcutDemoActive(false);
-    nativeHelper.focusContext.mockResolvedValue(startFocusRaw);
+    nativeHelper.insertText.mockReset();
+    nativeHelper.focusContext.mockReset().mockResolvedValue(startFocusRaw);
     nativeHelper.dictationContext.mockReset().mockResolvedValue(null);
     controller.context = null;
     controller.sentContext = null;

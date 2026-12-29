@@ -73,7 +73,7 @@ export type KeyboardRunMode = 'dictation' | 'command';
 export type KeyboardPracticeMode = 'dictation' | 'translation' | 'command';
 
 export interface KeyboardVoiceEvent {
-  action: 'start' | 'commit' | 'stop' | 'cancel';
+  action: 'start' | 'commit' | 'stop' | 'cancel' | 'retry';
   requestId: string;
   /** start: The local account to which this operation belongs. */
   ownerId?: string;
@@ -101,6 +101,8 @@ export interface KeyboardVoiceEvent {
 export interface KeyboardLivePayload {
   quotaBackup?: boolean;
   speechFallback?: boolean;
+  retryState?: 'ready' | 'running';
+  transientAudio?: boolean;
   liveText: string;
   partialText: string;
 }
@@ -115,7 +117,7 @@ export interface KeyboardRunMetadata {
   detectedLanguage: string | null;
   wordCount: number;
   /** End with truncation after being preempted by another application: The keyboard continues to be used as normal, and the explanation of the receipt is spoken out here. */
-  truncation?: 'microphone_busy';
+  truncation?: 'microphone_busy' | 'check_translation' | 'check_raw' | 'check_dictation';
   /** Oral instructions for the run command: Instructions detailing the keyboard input along with the frozen selection area, not included in the host. */
   instruction?: string;
   /** The delivery intent of the 'run' command: The keyboard input is written back to the current selection. */
@@ -333,11 +335,12 @@ function recordingNative(): RecordingNativeModule {
 }
 /** Native upload failure is separate from HTTP API error actions; only a clear refusal can result in a failed outcome. */
 export class FileTranscriptionError extends Error {
-  constructor(readonly outcome: 'rejected' | 'unknown') {
+  constructor(readonly outcome: 'rejected' | 'timeout' | 'unknown') {
     super('File transcription unavailable');
   }
 }
-const NATIVE_FILE_OUTCOMES: Record<string, 'rejected' | 'unknown'> = {
+const NATIVE_FILE_OUTCOMES: Record<string, FileTranscriptionError['outcome']> = {
+  file_timeout: 'timeout',
   file_rejected: 'rejected',
   file_unknown: 'unknown',
 };

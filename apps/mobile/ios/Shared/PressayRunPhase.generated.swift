@@ -38,9 +38,10 @@ public enum PressayRunPhase: String, CaseIterable {
 public enum PressaySpeechFallback {
   public static let maxPendingChunks: Int = 2
   public static let chunkMs: Int = 3000
-  public static let baseDelayMs: Int = 6000
-  public static let durationStepMs: Int = 30000
-  public static let delayStepMs: Int = 500
+  public static let baseDelayMs: Int = 1000
+  public static let waitNoticeMs: Int = 2000
+  public static let automaticAsrMs: Int = 15000
+  public static let reviewNoticeMs: Int = 5000
   public static let fileGrantTimeoutMs: Int = 10000
   public static let fileRequestTimeoutMs: Int = 40000
 }

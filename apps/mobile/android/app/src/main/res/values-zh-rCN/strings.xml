@@ -67,4 +67,12 @@
     <string name="learn_all">全部撤销</string>
     <string name="learn_done">已撤销词典更改</string>
     <string name="learn_failed">未能撤销，请到词典查看</string>
+    <string name="check_translation">原文可能未识别完整，请核对译文。</string>
+    <string name="check_raw">未能完成整理，内容可能不完整，请核对。</string>
+    <string name="check_dictation">部分内容可能未识别完整，请核对。</string>
+    <string name="asr_failed">识别失败</string>
+    <string name="asr_temporary">识别失败，离开后录音将丢弃</string>
+    <string name="asr_retry">重试</string>
+    <string name="asr_running">正在重新识别……</string>
+    <string name="asr_cancel">取消</string>
 </resources>

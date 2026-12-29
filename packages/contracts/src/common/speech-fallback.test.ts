@@ -70,17 +70,13 @@ describe('网络降级参数与真实样本边界', () => {
     expect(pendingMs).toBe(gapMs);
     expect(pendingMs >= SPEECH_FALLBACK.maxPendingChunks * SPEECH_FALLBACK.chunkMs).toBe(fallback);
   });
-  it('延迟向上取整，满时录音仍能得到完整竞速窗口', () => {
-    const { baseDelayMs, durationStepMs, delayStepMs, fileGrantTimeoutMs, fileRequestTimeoutMs } =
-      SPEECH_FALLBACK;
-
-    expect(speechFallbackDelayMs(durationStepMs)).toBe(baseDelayMs + delayStepMs);
-    expect(speechFallbackDelayMs(durationStepMs + 1 / 16)).toBe(baseDelayMs + 2 * delayStepMs);
-    expect(speechRealtimeDeadlineMs(SPEECH_FLOW_MAX_RUN_MS)).toBe(
-      speechFallbackDelayMs(SPEECH_FLOW_MAX_RUN_MS) + fileGrantTimeoutMs + fileRequestTimeoutMs,
-    );
-    expect(SPEECH_FLOW_FINALIZATION_GRACE_MS).toBeGreaterThan(
-      speechRealtimeDeadlineMs(SPEECH_FLOW_MAX_RUN_MS),
-    );
-  });
+  it.each([0, 9999, 10000, 30000, 30001, SPEECH_FLOW_MAX_RUN_MS])(
+    'fixed clocks for %i ms',
+    (ms) => {
+      expect(speechFallbackDelayMs(ms)).toBe(1000);
+      expect(SPEECH_FALLBACK.waitNoticeMs).toBe(2000);
+      expect(speechRealtimeDeadlineMs(ms)).toBe(15000);
+      expect(SPEECH_FLOW_FINALIZATION_GRACE_MS).toBeGreaterThanOrEqual(67000);
+    },
+  );
 });

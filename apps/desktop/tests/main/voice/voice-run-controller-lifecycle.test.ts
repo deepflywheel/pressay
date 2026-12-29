@@ -2316,11 +2316,10 @@ describe('点按与终态', () => {
     );
   });
 
-  it('macOS 口述的 editable=false 含判不出：照常粘贴，注入失败才以非编辑区结果复制', async () => {
+  it('macOS 口述的 editable=false 含判不出：无法确认控件时只复制', async () => {
     onPlatform('darwin');
     controller.state = activeState({ phase: 'refining' });
     nativeHelper.focusContext.mockResolvedValueOnce({ ...startFocusRaw, editable: false });
-    nativeHelper.insertText.mockResolvedValueOnce({ inserted: false, reason: 'injection_failed' });
 
     voiceRunController.reportResult({
       serverRunId: 'wire-run-current',
@@ -2333,10 +2332,7 @@ describe('点按与终态', () => {
     });
     await flushPromises();
 
-    expect(nativeHelper.insertText).toHaveBeenCalledWith('结果。', {
-      ...(process.platform === 'darwin' ? { expectedAppPid: 42_424_242 } : {}),
-      captureObservationTarget: true,
-    });
+    expect(nativeHelper.insertText).not.toHaveBeenCalled();
     expect(clipboard.writeText).toHaveBeenCalledWith('结果。');
     expect(apiClient.recordClientEvent).toHaveBeenCalledWith(
       'access-token',

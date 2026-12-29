@@ -62,6 +62,7 @@ export interface FileRecoveryOptions {
    * Automatic recovery authorization retry window: Within this call, for this many milliseconds
    * The authorization request cannot be connected or times out, so a retry is performed using the same requestId. If the default value is non-positive, only one request is made.
    */
+  readonly manual?: boolean;
   readonly grantRetryForMs?: number;
 }
 class FileRecoveryLimited extends Error {
@@ -346,7 +347,8 @@ export class FileRecovery {
       createHash('sha256').update(audio).digest('hex') !== manifest.sha256
     )
       throw new FileRecoveryFailure('recording_invalid', 'Recording checksum mismatch');
-    let attemptRequestId = force && concluded ? randomUUID() : (manifest.attemptRequestId ?? id);
+    let attemptRequestId =
+      options.manual || (force && concluded) ? randomUUID() : (manifest.attemptRequestId ?? id);
     // Only the automatic recovery initiated by the original run will retry the authorization; active recovery requires the user to click again.
     const grantRetryUntil =
       automatic && (options.grantRetryForMs ?? 0) > 0
@@ -416,10 +418,9 @@ export class FileRecovery {
       throw new Error('File recovery did not finish');
     step('request');
     let transcript: DirectSpeechFileResult;
-    const requestSignal = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(SPEECH_FILE_REQUEST_TIMEOUT_MS),
-    ]);
+    const requestSignal = options.manual
+      ? signal
+      : AbortSignal.any([signal, AbortSignal.timeout(SPEECH_FILE_REQUEST_TIMEOUT_MS)]);
     try {
       const attempt = automatic
         ? startAttempt(id, 'file_request', issued.grant.provider)

@@ -53,6 +53,7 @@ class PressayVoiceClient(
     fun onWarning(remainingMs: Long, urgent: Boolean)
     fun onTerminal(requestId: String, outcome: PressayVoiceOutcome)
     fun onQuotaNotice(notice: PressayQuotaNotice)
+    fun onRetryReady(id: String, temporary: Boolean) {}
     fun onSpeechFallback(quota: Boolean) {}
   }
 
@@ -280,11 +281,13 @@ class PressayVoiceClient(
   }
   private val segmentedAsrDeadline = Runnable {
     synchronized(asrRace) {
-      if (segmentedFlow && !terminated.get() && asrRace.winner == null) {
-        if (localSegmentedText().isBlank()) {
-          fail(serviceFailureMessage())
-        } else {
+      if (!terminated.get() && asrRace.winner == null && stopped) {
+        if (asrRace.fileStarted) cancelFileAttempt(report = true)
+        if (segmentedFlow && inputSealed && config.optString("mode") != "command" && localSegmentedText().isNotBlank()) {
           finishSegmentedAtDeadline()
+        } else {
+          asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.TIMEOUT)
+          fail(serviceFailureMessage(), allowFile = false)
         }
       }
     }
@@ -497,6 +500,7 @@ class PressayVoiceClient(
     knownAudioGap = false
     quotaContinuationTicket = null
     continuationRequestIds.reset()
+    retryReady = false
     asrRace = PressayAsrRace()
     asrDiagnostics = PressayAsrDiagnostics()
     speechFallbackAnnounced.set(false)
@@ -1413,11 +1417,16 @@ class PressayVoiceClient(
     }
     if (stopped) return
     stoppedAt = stopAtTicks
+    val noticeOwner = asrRace
+    main.postDelayed({
+      if (noticeOwner === asrRace && !terminated.get()) announceSpeechFallback(quotaBackup, noticeOwner)
+    }, (stoppedAt + PressaySpeechFallback.WAIT_NOTICE_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
     stoppedAtNanos = (
       SystemClock.elapsedRealtimeNanos() -
         (SystemClock.uptimeMillis() - stopAtTicks).coerceAtLeast(0L) * 1_000_000L
       )
     stopped = true
+    armSegmentedAsrDeadline()
     // After stopping, only the fixed budget remains to be waited for; this is already ongoing, starting from the moment of stopping.
     synchronized(asrRace) {
       armReconnectDeadline()
@@ -1476,12 +1485,8 @@ class PressayVoiceClient(
   }
 
   private fun armSegmentedAsrDeadline() {
-    if (!segmentedFlow || !stopped || !inputSealed || asrRace.winner != null) return
-    val budget = if (recordedDurationMs() < PressaySegmentedSpeechTiming.SHORT_RECORDING_MS) {
-      PressaySegmentedSpeechTiming.SHORT_ASR_MS
-    } else {
-      PressaySegmentedSpeechTiming.LONG_ASR_MS
-    }
+    if (!stopped || asrRace.winner != null) return
+    val budget = PressaySpeechFallback.AUTOMATIC_ASR_MS
     main.removeCallbacks(segmentedAsrDeadline)
     main.postDelayed(segmentedAsrDeadline, (stoppedAt + budget - SystemClock.uptimeMillis()).coerceAtLeast(0))
   }
@@ -1489,21 +1494,13 @@ class PressayVoiceClient(
   private fun rejectIncomplete() {
     unsafeRealtime = true
     asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
-    main.removeCallbacks(segmentedAsrDeadline)
     fail(serviceFailureMessage())
   }
 
   private fun finishSegmentedAtDeadline() {
-    if (fileRecoveryRequired || terminated.get() || asrRace.winner != null) return
-    val missing = synchronized(audioLock) {
-      !inputSealed || preReadyAudio.size() != 0 || capturedAudioBytes != sentAudioBytes ||
-        knownAudioGap || coverage.unsafe(true, segmentedAsrPartial)
-    }
-    if (missing) {
-      asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.TIMEOUT)
-      rejectIncomplete()
-      return
-    }
+    if (terminated.get() || asrRace.winner != null) return
+    unsafeRealtime = false
+    knownAudioGap = false
     if (!asrRace.claim(PressayAsrRace.Winner.REALTIME)) return
     // The realtime final did not arrive in time; the local transcript is delivered instead (desktop: finish/timeout).
     asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.TIMEOUT)
@@ -1522,7 +1519,7 @@ class PressayVoiceClient(
       liveOpusEncoder = null
     }
     socket?.cancel()
-    sendStop()
+    if (pressayReady) sendStop() else deliverLocalRaw()
   }
 
   private fun stopRecording(): Boolean {
@@ -1642,6 +1639,12 @@ class PressayVoiceClient(
     if (!finishRequested || !inputComplete || knownAudioGap || synchronized(audioLock) { coverage.unsafe(false) }) {
       if (!finishRequested || !inputComplete) currentProvider?.let(::noteProviderFailure)
       rejectIncomplete()
+      return
+    }
+    if (!rawHistory.hasStableText() && filePending) {
+      fileRecoveryRequired = true
+      asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.FINISH, PressayAsrDiagnostics.RealtimeResult.EMPTY)
+      closeConnectionsForReplacement()
       return
     }
     if (!asrRace.claim(PressayAsrRace.Winner.REALTIME)) return
@@ -1988,7 +1991,8 @@ class PressayVoiceClient(
           transcript,
           truncatedByMicrophone,
           message.optString("quality", "formatted"),
-          rawTranscript
+          rawTranscript,
+          segmentedDeadlineReached
         )
       )
     }
@@ -2250,8 +2254,35 @@ class PressayVoiceClient(
         recoverFile()
         return
       }
+      if (segmentedFlow && config.optString("mode") != "command" && localSegmentedText().isNotBlank()) {
+        finishSegmentedAtDeadline()
+        return
+      }
       if (fileEmpty) {
         completeEmpty()
+        return
+      }
+    }
+    if (recovery == PressayVoiceOutcome.Recovery.NONE && !audioEncodingFailed && stopped && inputSealed &&
+      !terminated.get() && asrRace.winner == null && !fileEmpty && kind != PressayVoiceOutcome.FailureKind.MICROPHONE_BUSY &&
+      runAuthSnapshot == store.authSnapshot()
+    ) {
+      if (segmentedFlow && config.optString("mode") != "command" && localSegmentedText().isNotBlank()) {
+        finishSegmentedAtDeadline()
+        return
+      }
+      if (canRecoverFile() && recordedSamples > 0 && localSegmentedText().isBlank() && asrRace.fileStarted) {
+        if (retryReady) return
+        retryReady = true
+        asrRace.cancel()
+        closeConnectionsForReplacement()
+        main.removeCallbacks(segmentedAsrDeadline)
+        main.removeCallbacks(connectionTimeout)
+        main.removeCallbacks(terminalTimeout)
+        val id = runId
+        main.post {
+          if (!terminated.get() && retryReady && id == runId) callback.onRetryReady(id, recordings.isTransient(id))
+        }
         return
       }
     }
@@ -2328,7 +2359,18 @@ class PressayVoiceClient(
     }
   }
 
-  private fun recoverFile(racing: Boolean = false) {
+  @Volatile var retryReady = false
+    private set
+
+  fun retryFile() {
+    if (!retryReady || terminated.get() || runAuthSnapshot != store.authSnapshot()) return
+    retryReady = false
+    asrRace = PressayAsrRace()
+    fileRecoveryRequired = true
+    recoverFile(manual = true)
+  }
+
+  private fun recoverFile(racing: Boolean = false, manual: Boolean = false) {
     val race = asrRace
     val diagnostics = asrDiagnostics
     synchronized(race) {
@@ -2343,7 +2385,6 @@ class PressayVoiceClient(
       }
     }
     transitionTo(PressayRunPhase.REFINING)
-    announceSpeechFallback(quotaBackup, race)
     val id = runId
     val capturedAuth = runAuthSnapshot
     val current = {
@@ -2359,7 +2400,8 @@ class PressayVoiceClient(
           id,
           current,
           deferComplete = true,
-          grantRetryUntilUptimeMs = grantRetryUntil,
+          grantRetryUntilUptimeMs = if (manual) null else grantRetryUntil,
+          manual = manual,
           onStep = diagnostics::reportFileStep
         )
         synchronized(race) {
@@ -2416,6 +2458,7 @@ class PressayVoiceClient(
         ) {
           return@thread
         }
+        if (error is PressayFileRecovery.RecordingFailure) localRecording = false
         val raw = wholeText
         if (!raw.isNullOrBlank() && config.optString("mode") != "command" && (error !is PressayFileRecovery.Failure || error.action != PressayClientAction.REAUTH)) {
           fileTextChannelActive = true

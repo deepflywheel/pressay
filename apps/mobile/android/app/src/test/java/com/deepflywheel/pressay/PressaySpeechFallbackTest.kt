@@ -46,10 +46,10 @@ class PressaySpeechFallbackTest {
   }
 
   @Test fun 截止日期覆盖授权与请求无续费() {
-    assertEquals(6500L, PressaySpeechFallbackPolicy.delayMs(30000.0))
-    assertEquals(7000L, PressaySpeechFallbackPolicy.delayMs(30000.0625))
-    assertEquals(15000L, PressaySpeechFallbackPolicy.delayMs(PressaySpeechTiming.MAX_RUN_MS.toDouble()))
-    assertEquals(65000L, PressaySpeechFallbackPolicy.realtimeWaitMs(PressaySpeechTiming.MAX_RUN_MS.toDouble()))
+    assertEquals(1000L, PressaySpeechFallbackPolicy.delayMs(30000.0))
+    assertEquals(1000L, PressaySpeechFallbackPolicy.delayMs(30000.0625))
+    assertEquals(1000L, PressaySpeechFallbackPolicy.delayMs(PressaySpeechTiming.MAX_RUN_MS.toDouble()))
+    assertEquals(15000L, PressaySpeechFallbackPolicy.realtimeWaitMs(PressaySpeechTiming.MAX_RUN_MS.toDouble()))
   }
 
   @Test fun 第一完成结果占所有线程() {

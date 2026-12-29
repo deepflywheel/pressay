@@ -22,7 +22,8 @@ sealed interface PressayVoiceOutcome {
     /** Final draft quality: The translation result for `raw_recovery` is not written for the host. */
     val quality: String = "formatted",
     /** Oral original text: ASR original full transcript ([PressayRawTranscript]); null if not available. Only written into the history row, sent along with feedback. */
-    val rawTranscript: String? = null
+    val rawTranscript: String? = null,
+    val partialAsr: Boolean = false
   ) : PressayVoiceOutcome
 
   data object Empty : PressayVoiceOutcome

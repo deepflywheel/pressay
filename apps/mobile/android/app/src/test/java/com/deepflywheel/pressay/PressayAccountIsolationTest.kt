@@ -119,6 +119,7 @@ class PressayAccountIsolationTest {
     "voiceLocked" to "rebindRunOwner",
     "endingLockedTap" to "rebindRunOwner",
     "voiceTargetPackage" to "rebindRunOwner",
+    "purchaseRun" to "rebindRunOwner",
     "voiceDetachedFromUi" to "rebindRunOwner",
     // Actions and frozen selections are frozen with the run, and cleared with the account convergence point: The run of a new account cannot inherit the selections of an old account.
     "voiceRunMode" to "rebindRunOwner",

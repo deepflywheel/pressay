@@ -302,14 +302,14 @@ class VoiceRunController {
       )
         return;
       this.asrDiagnostics.reportFile(...args);
+      if (args[1] === 'recording_invalid' || args[1] === 'recording_empty')
+        this.invalidRecordingRun = runId;
       if (args[0] === 'prepare' && args[1])
         latestAttempt(runId, 'file_prepare')?.end(
           args[1] === 'cancelled' ? 'cancelled' : 'invalid_input',
         );
       // Timing includes local preparation. Only a validated recording reaching the grant
       // stage starts a remote attempt, and realtime can still win before that point.
-      if (args[0] === 'grant' && args[1] === undefined && this.state.confirmed)
-        desktopNotifications.noteSpeechFallback(this.quotaBackupRun);
     };
   }
 
@@ -508,6 +508,12 @@ class VoiceRunController {
       this.armingChannel = null;
       this.preparedChannelTicket = null;
       this.quotaContinuationTicket = undefined;
+      if (this.retryDecision || this.manualRun === runId) {
+        this.retryDecision?.(false);
+        this.retryDecision = null;
+        this.manualRun = null;
+        desktopNotifications.clearSpeechRetry();
+      }
       recordingStore.discardTransient(runId);
       fileRecovery.cancel(runId);
       speechStreamHost.abort(runId);
@@ -745,6 +751,7 @@ class VoiceRunController {
     mode: DesktopInputMode = 'dictation',
     replacesExpiredCandidate = false,
   ): void {
+    if (this.retryDecision) this.cancel();
     if (replacesExpiredCandidate) {
       desktopNotifications.dismissHoldHint();
       if (this.practice.active) windowManager.send('onboarding', 'onboarding:practice-hint', false);
@@ -1567,6 +1574,79 @@ class VoiceRunController {
     await fileRecovery.abandon(runId).catch(() => undefined);
   }
 
+  private invalidRecordingRun: string | null = null;
+  private retryDecision: ((accepted: boolean) => void) | null = null;
+  private manualRun: string | null = null;
+
+  async retryFile(runId: string): Promise<boolean> {
+    const valid = () =>
+      this.state.runId === runId &&
+      this.state.confirmed &&
+      this.state.phase === 'refining' &&
+      this.ownerGuard?.valid() &&
+      authStore.speechFilesEnabled &&
+      this.suppressedRunId !== runId &&
+      !this.activeDelivery &&
+      !this.currentTextRecovery();
+    if (!valid() || this.retryDecision || this.invalidRecordingRun === runId) return false;
+    const manifest = recordingStore.get(runId);
+    if (
+      !manifest ||
+      manifest.state !== 'sealed' ||
+      manifest.cancelled ||
+      manifest.noSpeech ||
+      !manifest.sampleCount ||
+      manifest.recoveredText?.trim()
+    )
+      return false;
+    const target = this.session?.target;
+    if (
+      this.inputMode === 'command' &&
+      (!target || !this.commandContext || (!this.selection && !this.session?.initialSelectionEmpty))
+    )
+      return false;
+    this.clearRefineTimer();
+    const accepted = await new Promise<boolean>((resolve) => {
+      this.retryDecision = resolve;
+      desktopNotifications.showSpeechRetry(false, recordingStore.isTransient(runId), (retry) => {
+        if (this.retryDecision !== resolve) return;
+        if (!retry) {
+          this.cancel();
+          return;
+        }
+        this.retryDecision = null;
+        this.manualRun = runId;
+        desktopNotifications.showSpeechRetry(true, false, () => {
+          if (this.manualRun === runId && this.state.runId === runId) this.cancel();
+        });
+        resolve(true);
+      });
+    });
+    if (!accepted || !valid()) return false;
+    if (this.inputMode === 'command' && target) {
+      const [raw, selected, context] = await Promise.all([
+        nativeHelper.focusContext(),
+        nativeHelper.selectionSnapshot(),
+        nativeHelper.dictationContext('input', target.id),
+      ]);
+      const current = parseFocusObservation(raw, process.pid).target;
+      const text = writingContext(context);
+      if (
+        !valid() ||
+        current?.id !== target.id ||
+        current.appPid !== target.appPid ||
+        current.windowId !== target.windowId ||
+        current.appBundleId !== target.appBundleId ||
+        !text ||
+        text.before !== this.commandContext?.before ||
+        text.after !== this.commandContext?.after ||
+        (this.selection ? selected.text !== this.selection : selected.reason !== 'empty')
+      )
+        return false;
+    }
+    return valid() === true;
+  }
+
   /** ASR results are returned for racing adjudication first; only after winning can the results be completed and the text tickets be received. */
   async recoverFile(
     runId: string,
@@ -1586,8 +1666,12 @@ class VoiceRunController {
         true,
         this.fileAsrReporter(runId),
         false,
-        this.fileRecoveryOptions(runId),
+        this.manualRun === runId ? { manual: true } : this.fileRecoveryOptions(runId),
       );
+      if (live() && this.manualRun === runId) {
+        desktopNotifications.clearSpeechRetry();
+        this.armRefineTimer(runId);
+      }
       return live() ? { text, ticket: null } : null;
     } catch (error) {
       if (isFileRecoveryNetworkFailure(error)) this.fileNetworkFailureRunId = runId;
@@ -2168,6 +2252,8 @@ class VoiceRunController {
         },
       });
     } else if (diagnostic.event === 'result_ready') {
+      if (diagnostic.coverage === 'partial')
+        desktopNotifications.notePartialDelivery(this.inputMode === 'translation');
       logger.event('info', {
         ...common,
         eventName: 'voice.runtime.result_ready',
@@ -3187,6 +3273,20 @@ class VoiceRunController {
   private armRefineTimer(runId: string | null): void {
     if (!runId || this.refineTimer) return;
     const armedAt = performance.now();
+    const start = this.deliveryTiming?.runId === runId ? this.deliveryTiming.pressedAt : armedAt;
+    setTimeout(
+      () => {
+        if (
+          !this.retryDecision &&
+          !this.manualRun &&
+          this.state.runId === runId &&
+          this.state.confirmed &&
+          this.state.phase === 'refining'
+        )
+          desktopNotifications.noteSpeechFallback(this.quotaBackupRun);
+      },
+      Math.max(0, Math.ceil(start + SPEECH_FALLBACK.waitNoticeMs - armedAt)),
+    );
     this.refineTimer = setTimeout(() => {
       this.refineTimer = null;
       if (this.state.runId !== runId || this.state.phase !== 'refining') return;

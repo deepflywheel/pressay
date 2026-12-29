@@ -284,13 +284,14 @@ describe('移动端语音键与宿主编辑', () => {
     expect(voiceClient).toContain('.callTimeout(PressaySpeechTicket.TIMEOUT_MS');
     expect(voiceClient).not.toContain('TICKET_TIMEOUT_MS = 10 * 1_000L');
     expect(keyboard).not.toContain('setLocalComposerContext');
-    // The keyboard has been folded but the confirmed oral statements have not been terminated; the input method will stop and organize the data instead of being discarded.
+    // Only the purchase handoff may retain a confirmed run.
     const hide =
       keyboard
         .split('override fun onFinishInputView(finishingInput: Boolean) {')[1]
         ?.split('\n  }\n')[0] ?? '';
 
-    expect(hide).toMatch(/if \(recording && voiceConfirmed\)\s*\{\s*voiceDetachedFromUi = true/u);
+    expect(hide).toContain('runId == purchaseRun');
+    expect(hide).toContain('abortActiveRun()');
     expect(hide).not.toContain('voiceClient?.stop()');
     expect(hide).toContain('voiceClient?.pauseWarm()');
     // Entering the secure input during idle time also only pauses without losing tickets; only ongoing tasks are locally silenced.
@@ -301,7 +302,8 @@ describe('移动端语音键与宿主编辑', () => {
     );
     const destroy = keyboard.split('override fun onDestroy() {')[1]?.split('\n  }\n')[0] ?? '';
 
-    expect(destroy).toContain('voiceClient?.stop()');
+    expect(destroy).toContain('abortActiveRun()');
+    expect(destroy).not.toContain('voiceClient?.stop()');
     expect(keyboard).toContain('ACTION_SCREEN_OFF');
     // Same rules for Android: IME only adds its own logs, and the host app module only adds its own logs.
     expectSourceToContain(runtime, 'it.write(JSONObject(line), policy)');
@@ -377,7 +379,7 @@ describe('移动端语音键与宿主编辑', () => {
     expect(iosKeyboard).toContain('private func rewriteWindow() -> RewriteContext');
     // The selection area: T_press, write-back comparison, bounded snapshot from post-writing observation, and the
     // rewrite window, plus undo / redo.
-    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(4 + 2);
+    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(4 + 2 + 1);
     const iosSnapshot =
       iosKeyboard
         .split('private func readFieldSnapshot()')[1]

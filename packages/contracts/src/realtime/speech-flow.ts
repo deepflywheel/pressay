@@ -6,6 +6,7 @@ import { WIRE_CONTEXT_SCHEMA } from '../common/dictation-context.js';
 import { SPEECH_RUN_CONFIG_SCHEMA } from '../common/speech.js';
 import { withContractFieldInvariant } from '../common/field-semantics.js';
 import {
+  SPEECH_FALLBACK,
   SPEECH_FLOW_SEGMENTED_SHORT_RECORDING_MS,
   SPEECH_FLOW_SEGMENTED_SHORT_ASR_MS,
   SPEECH_FLOW_SEGMENTED_LONG_ASR_MS,
@@ -221,7 +222,7 @@ export const SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS =
  * Long recording tests have shown that some providers' long connections can exceed the original short timeout; this is the maximum failure limit rather than
  * Normal wait, normal conclusion will return immediately. It's better to wait for a complete final result rather than discarding long oral explanations.
  */
-export const SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS = 12_000;
+export const SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS = SPEECH_FALLBACK.automaticAsrMs;
 
 /** Raw ASR audio timestamps with real blank splits and no punctuation. */
 export const SPEECH_FLOW_DRAFT_SPEECH_GAP_MS = 550;
