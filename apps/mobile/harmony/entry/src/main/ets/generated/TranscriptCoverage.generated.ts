@@ -170,8 +170,9 @@ export class TranscriptCoverage {
     this.stableEnd = Math.max(this.stableEnd, end);
     // Preserve evidence even when the UI clears a whole preview for a shorter final.
     const prefix = text.trim();
-    const sameWords =
-      this.preview.replace(/[.!?。！？,，]+$/u, '') === prefix.replace(/[.!?。！？,，]+$/u, '');
+    const before = this.preview.replace(/[.!?。！？,，]+$/u, '');
+    const after = prefix.replace(/[.!?。！？,，]+$/u, '');
+    const sameWords = before === after;
     // An incremental final can jump over a pending word. Remember only
     // its interval, not the preview text. A late final can still cover it.
     if (
@@ -184,8 +185,20 @@ export class TranscriptCoverage {
     ) {
       this.previews.push({ start: this.previewStart, end: this.partialEnd });
     }
+    let offset = 0;
+    if (before.length === after.length + 1) {
+      while (offset < after.length && before[offset] === after[offset]) offset++;
+    }
+    const lostNegation =
+      this.previewStart >= 0 &&
+      startMs === this.previewStart &&
+      end === this.partialEnd &&
+      before.length === after.length + 1 &&
+      /[不没别未]/u.test(before.charAt(offset)) &&
+      before.slice(offset + 1) === after.slice(offset);
     this.shortened =
-      this.preview.startsWith(prefix) && /[\p{L}\p{N}]/u.test(this.preview.slice(prefix.length));
+      lostNegation ||
+      (this.preview.startsWith(prefix) && /[\p{L}\p{N}]/u.test(this.preview.slice(prefix.length)));
     this.unresolved =
       Boolean(
         !sameWords &&

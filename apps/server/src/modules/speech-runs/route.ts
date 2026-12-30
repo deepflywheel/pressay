@@ -489,7 +489,7 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
             return sendServiceResult(
               reply,
               failure(
-                transport.reason === 'unauthorized' ? 'unauthorized' : 'upstream_unavailable',
+                transport.reason === 'unauthorized' ? 'forbidden' : 'upstream_unavailable',
                 'File admission failed',
               ),
             );
@@ -510,7 +510,7 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
             return sendServiceResult(
               reply,
               failure(
-                transport.reason === 'unauthorized' ? 'unauthorized' : 'upstream_unavailable',
+                transport.reason === 'unauthorized' ? 'forbidden' : 'upstream_unavailable',
                 'File refinement unavailable',
               ),
             );

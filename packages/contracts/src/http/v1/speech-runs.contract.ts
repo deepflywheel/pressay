@@ -28,7 +28,7 @@ export const CREATE_SPEECH_RUN_ENDPOINT = {
   path: '/v1/speech/runs',
   auth: 'bearer-session',
   idempotent: true,
-  maxBodyBytes: REQUEST_BODY_LIMIT.text,
+  maxBodyBytes: REQUEST_BODY_LIMIT.speechWithContext,
   summary: '创建一次 speech run，同时签发实时通道票据与供应商直连 grant。',
 } as const satisfies EndpointMeta;
 

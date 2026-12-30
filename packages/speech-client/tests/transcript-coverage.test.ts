@@ -209,6 +209,8 @@ it('ignores only the exact timed replay and keeps an existing pending preview', 
 });
 it.each([
   ['去不去', '去'],
+  ['不要发', '要发'],
+  ['他没来', '他来。'],
   ['转账5000', '转账500'],
   ['下午三点半', '下午三点'],
   ['发给张三和李四', '发给张三'],

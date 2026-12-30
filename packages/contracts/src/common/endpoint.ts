@@ -45,6 +45,8 @@ export const REQUEST_BODY_LIMIT = {
   text: 256 * 1024,
   /** A full dictionary of editing area text with misheard forms. */
   textWithVocabulary: 512 * 1024,
+  /** A recovered transcript, encrypted context and vocabulary, bounded like a speech frame. */
+  speechWithContext: 1024 * 1024,
   /** Feedback includes Base64 encoded ciphertext, spoken original text, and written text. */
   feedbackWithContext: 1024 * 1024,
 } as const;

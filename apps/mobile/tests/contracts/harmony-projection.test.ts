@@ -365,6 +365,8 @@ it('keeps omitted words while ignoring an exact timed preview replay', async () 
   expect(c.unsafe(false)).toBe(true);
   for (const [preview, final] of [
     ['去不去', '去'],
+    ['不要发', '要发'],
+    ['他没来', '他来。'],
     ['转账5000', '转账500'],
     ['下午三点半', '下午三点'],
     ['发给张三和李四', '发给张三'],

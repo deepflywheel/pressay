@@ -17,7 +17,7 @@ class PressayTranscriptCoverageTest {
   }
 
   @Test fun finalCannotDropMeaningfulSuffix() {
-    for ((preview, final) in listOf("去不去" to "去", "转账5000" to "转账500", "下午三点半" to "下午三点", "发给张三和李四" to "发给张三")) {
+    for ((preview, final) in listOf("不要发" to "要发", "他没来" to "他来。", "去不去" to "去", "转账5000" to "转账500", "下午三点半" to "下午三点", "发给张三和李四" to "发给张三")) {
       val c = PressayTranscriptCoverage(200.0)
       c.transcript(false, preview, 1200.0, 200.0)
       c.transcript(true, final, 1200.0, 200.0)

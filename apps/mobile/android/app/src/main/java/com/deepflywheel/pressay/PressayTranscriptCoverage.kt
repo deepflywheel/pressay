@@ -118,10 +118,16 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
     stableEnd = maxOf(stableEnd, end)
     val prefix = text.trim()
     val punctuation = Regex("[.!?。！？,，]+$")
-    val sameWords = preview.replace(punctuation, "") == prefix.replace(punctuation, "")
+    val before = preview.replace(punctuation, "")
+    val after = prefix.replace(punctuation, "")
+    val sameWords = before == after
     if (preview.isNotEmpty() && !sameWords && previewStart >= 0 && startMs != null &&
       startMs >= partialEnd && partialEnd > previewStart) skipped.add(previewStart to partialEnd)
-    shortened = preview.startsWith(prefix) && preview.drop(prefix.length).any { it.isLetterOrDigit() }
+    val lostNegation = previewStart >= 0 && startMs == previewStart && end == partialEnd &&
+      before.length == after.length + 1 && before.commonPrefixWith(after).length.let { index ->
+        before[index] in "不没别未" && before.drop(index + 1) == after.drop(index)
+      }
+    shortened = lostNegation || preview.startsWith(prefix) && preview.drop(prefix.length).any { it.isLetterOrDigit() }
     unresolved = (!sameWords && partialEnd > 0 && end > 0 && partialEnd > stableEnd + Policy.timestampSlackMs) ||
       shortened
     if (!unresolved) partialEnd = 0.0

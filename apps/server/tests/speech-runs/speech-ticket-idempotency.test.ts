@@ -399,6 +399,29 @@ describe('文件恢复文字票据', () => {
       await app.close();
     }
   });
+  it('accepts a combined request larger than the legacy ticket body without truncating text', async () => {
+    fileStatusMock.mockResolvedValue(succeeded());
+    const app = await buildApp();
+    try {
+      const fileTranscript = '字'.repeat(20_000);
+      const vocabulary = Array.from({ length: 200 }, () => ({
+        word: '名'.repeat(100),
+        heardAs: Array(3).fill('词'.repeat(80)),
+      }));
+      const body = { ...payload, fileTranscript, fileConfig: { ...fileConfig, vocabulary } };
+      expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(256 * 1024);
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/speech/runs',
+        headers,
+        payload: body,
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().fileResult.refinedText).toBe(fileTranscript + '。');
+    } finally {
+      await app.close();
+    }
+  });
   it('blocks revoked inline files before model use', async () => {
     fileStatusMock.mockResolvedValue(succeeded());
     canRefineMock.mockResolvedValue(false);
@@ -411,7 +434,7 @@ describe('文件恢复文字票据', () => {
         headers,
         payload: { ...payload, fileConfig },
       });
-      expect(res.statusCode).toBe(401);
+      expect(res.statusCode).toBe(403);
       expect(res.body).not.toContain(payload.fileTranscript);
       expect(fileUsage).not.toHaveBeenCalled();
     } finally {
