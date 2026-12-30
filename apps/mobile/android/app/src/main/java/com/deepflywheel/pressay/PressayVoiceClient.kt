@@ -54,7 +54,7 @@ class PressayVoiceClient(
     fun onTerminal(requestId: String, outcome: PressayVoiceOutcome)
     fun onQuotaNotice(notice: PressayQuotaNotice)
     fun onRetryReady(id: String, temporary: Boolean) {}
-    fun onSpeechFallback(quota: Boolean) {}
+    fun onDeliveryWait(requestId: String, quota: Boolean) {}
   }
 
   private data class Grant(
@@ -106,7 +106,7 @@ class PressayVoiceClient(
   private val main = Handler(Looper.getMainLooper())
   private val recording = AtomicBoolean(false)
   private val terminated = AtomicBoolean(false)
-  private val speechFallbackAnnounced = AtomicBoolean(false)
+  private val deliveryWaitAnnounced = AtomicBoolean(false)
   private val audioLock = Any()
 
   @Volatile private var callback = callback
@@ -503,7 +503,7 @@ class PressayVoiceClient(
     retryReady = false
     asrRace = PressayAsrRace()
     asrDiagnostics = PressayAsrDiagnostics()
-    speechFallbackAnnounced.set(false)
+    deliveryWaitAnnounced.set(false)
     filePending = false
     fileEmpty = false
     audioEncodingFailed = false
@@ -1419,9 +1419,13 @@ class PressayVoiceClient(
     if (stopped) return
     stoppedAt = stopAtTicks
     asrDiagnostics.stopped()
+    // The keyboard can still be applying a command after close() has frozen ASR.
     val noticeOwner = asrRace
+    val noticeId = runId
     main.postDelayed({
-      if (noticeOwner === asrRace && !terminated.get()) { asrDiagnostics.milestone("slowNoticeMs"); announceSpeechFallback(quotaBackup, noticeOwner) }
+      if (noticeOwner !== asrRace || retryReady || !deliveryWaitAnnounced.compareAndSet(false, true)) return@postDelayed
+      if (!terminated.get()) asrDiagnostics.milestone("slowNoticeMs")
+      callback.onDeliveryWait(noticeId, quotaBackup)
     }, (stoppedAt + PressaySpeechFallback.WAIT_NOTICE_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
     stoppedAtNanos = (
       SystemClock.elapsedRealtimeNanos() -
@@ -2362,13 +2366,6 @@ class PressayVoiceClient(
     // A file attempt still in flight is withdrawn at its current step.
     asrDiagnostics.cancelFile()
     if (report) thread(name = "pressay-file-abandon", isDaemon = true) { runCatching { fileRecovery.abandon(id, auth) } }
-  }
-
-  private fun announceSpeechFallback(quota: Boolean, race: PressayAsrRace) {
-    if (race !== asrRace || !speechFallbackAnnounced.compareAndSet(false, true)) return
-    main.post {
-      if (race === asrRace && !race.cancelled && !terminated.get()) callback.onSpeechFallback(quota)
-    }
   }
 
   @Volatile var retryReady = false

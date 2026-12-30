@@ -102,6 +102,8 @@ export interface KeyboardVoiceEvent {
 export interface KeyboardLivePayload {
   quotaBackup?: boolean;
   speechFallback?: boolean;
+  /** Keyboard delivery may outlive the host's recognition/command pipeline. */
+  deliveryWait?: { deadlineMs: number; quota: boolean };
   retryState?: 'ready' | 'running';
   transientAudio?: boolean;
   liveText: string;

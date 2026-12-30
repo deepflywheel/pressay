@@ -317,6 +317,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       captureLifecycle.finish(requestId)
       serverRunIds[requestId] = nil
       activeRequestId = nil
+      clearDeliveryWait()
+      retryState = nil
     }
     completedBeforeAttachment = false
     pendingPressAuth = nil
@@ -491,6 +493,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var retryOrigin: (app: String, document: UUID)?
   private var retryState: String?
   private var speechFallbackShownFor: String?
+  private var deliveryWait: DispatchWorkItem?
+  private var deliveryQuota = false
 
   private enum NoticeKind {
     case learning
@@ -2126,6 +2130,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     voiceStoppedAtTicks = ticks
     stopRequested = true
     postRequest(action: "stop", requestId: requestId)
+    armDeliveryWait(requestId, ticks: ticks)
     extendResultDeadline(40)
     stopWakeDeadline = Date().addingTimeInterval(1.2)
     hostWakeAttempted = false
@@ -2409,6 +2414,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     transitionVoicePanel(to: stopRequested ? .stopping : .sustained)
     startPolling(requestId)
     if stopRequested {
+      if let raw = PressayRunStore.read(.stop, requestId: requestId)?["atTicks"] as? String,
+         let ticks = UInt64(raw), ticks > 0 {
+        armDeliveryWait(requestId, ticks: ticks)
+      }
       extendResultDeadline(40)
       stopWakeDeadline = Date().addingTimeInterval(1.2)
     }
@@ -2787,6 +2796,50 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
   }
 
+  // Keep the keyboard deadline alive after result polling stops, including asynchronous range edits.
+  private func armDeliveryWait(_ requestId: String, ticks: UInt64) {
+    var scale = mach_timebase_info_data_t()
+    mach_timebase_info(&scale)
+    let now = mach_absolute_time()
+    let ms = Double(now - min(now, ticks)) * Double(scale.numer) / Double(max(1, scale.denom)) / 1_000_000
+    armDeliveryWait(requestId, elapsedMs: ms)
+  }
+
+  private func armDeliveryWait(_ requestId: String, elapsedMs: Double) {
+    guard deliveryWait == nil, retryState == nil, speechFallbackShownFor != requestId else { return }
+    let work = DispatchWorkItem { [weak self] in
+      guard let self, self.activeRequestId == requestId, self.rebindOwnerIfNeeded() else { return }
+      // A retry or quota update may have arrived since the last polling tick.
+      self.updateLiveComposition(requestId)
+      self.deliveryWait = nil
+      self.showDeliveryWait(requestId)
+    }
+    deliveryWait = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + PressayKeyboardRunResultPolicy.waitDelay(elapsedMs: elapsedMs), execute: work)
+  }
+
+  private func showDeliveryWait(_ requestId: String) {
+    guard PressayKeyboardRunResultPolicy.canShowWait(
+      request: requestId, active: activeRequestId, shown: speechFallbackShownFor,
+      retrying: retryState != nil, visible: keyboardVisible, secure: secureInput
+    ) else { return }
+    speechFallbackShownFor = requestId
+    deliveryWait?.cancel()
+    deliveryWait = nil
+    let slow = localized("quota_backup_slow")
+    let quota = deliveryQuota
+    let message = quota ? localized("quota_backup_title") + "\n" + slow : slow
+    showNotice(.quotaBackup, text: message, action: nil, seconds: nil, tone: quota ? "warning" : "info")
+  }
+
+  private func clearDeliveryWait() {
+    deliveryWait?.cancel()
+    deliveryWait = nil
+    deliveryQuota = false
+    speechFallbackShownFor = nil
+    dropNotice(.quotaBackup)
+  }
+
   /** The host app synchronizes the live text with the backup processing status through the live.json in the run directory. */
   private func updateLiveComposition(_ requestId: String) {
     guard let raw = PressayRunStore.readText(.live, requestId: requestId), raw != lastLivePayload else { return }
@@ -2796,7 +2849,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
     if let retry = payload["retryState"] as? String, activeRequestId == requestId, keyboardVisible, retry != retryState {
       retryState = retry
-      dropNotice(.quotaBackup)
+      clearDeliveryWait()
       let running = retry == "running"
       let transient = payload["transientAudio"] as? Bool == true
       showNotice(.quotaBackup, text: localized(running ? "asr_running" : transient ? "asr_temporary" : "asr_failed"),
@@ -2813,13 +2866,16 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         self.postRequest(action: "retry", requestId: requestId)
       }
     }
-    if payload["speechFallback"] as? Bool == true, activeRequestId == requestId,
-       speechFallbackShownFor != requestId, keyboardVisible {
-      speechFallbackShownFor = requestId
-      let quota = payload["quotaBackup"] as? Bool == true
-      let slow = localized("quota_backup_slow")
-      let message = quota ? localized("quota_backup_title") + "\n" + slow : slow
-      showNotice(.quotaBackup, text: message, action: nil, seconds: nil, tone: quota ? "warning" : "info")
+    if let wait = payload["deliveryWait"] as? [String: Any], retryState == nil {
+      deliveryQuota = wait["quota"] as? Bool == true
+      // The host can also stop autonomously. Never restart the native clock at handoff.
+      if let deadline = wait["deadlineMs"] as? Double, deliveryWait == nil {
+        armDeliveryWait(requestId, elapsedMs: Double(PressaySpeechFallback.waitNoticeMs) + Date().timeIntervalSince1970 * 1_000 - deadline)
+      }
+    }
+    if payload["speechFallback"] as? Bool == true {
+      deliveryQuota = payload["quotaBackup"] as? Bool == true
+      showDeliveryWait(requestId)
     }
     liveText = (payload["liveText"] as? String) ?? ""
     partialText = (payload["partialText"] as? String) ?? ""
@@ -2845,8 +2901,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     historyRunAuth = nil
     retryState = nil
     retryOrigin = nil
-    speechFallbackShownFor = nil
-    dropNotice(.quotaBackup)
+    clearDeliveryWait()
     // This run ends here (deliverables, obsolescence, failure, cancellation, timeout all pass through here): The context from the initiation is not retained for the next round.
     runContext = nil
     captureLifecycle.finish(terminalRequestId)

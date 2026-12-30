@@ -1508,6 +1508,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
                     transientAudio: selectStoredRetention(stateRef.current) === 'none',
                   }
                 : {}),
+              ...(snapshot.deliveryWait ? { deliveryWait: snapshot.deliveryWait } : {}),
               ...(snapshot.speechFallback ? { speechFallback: true } : {}),
               ...(snapshot.quotaBackup ? { quotaBackup: true } : {}),
             });

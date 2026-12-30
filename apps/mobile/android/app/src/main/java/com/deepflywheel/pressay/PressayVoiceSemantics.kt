@@ -48,6 +48,10 @@ sealed interface PressayVoiceOutcome {
 
 /** A terminal callback belongs to the recording that produced it, including startup failures. */
 internal object PressayKeyboardTerminal {
+  // SUCCEEDED describes the voice pipeline. The keyboard still owns delivery until resetVoice.
+  fun waiting(requestId: String, activeId: String?, recording: Boolean, phase: PressayRunPhase) =
+    accepts(requestId, activeId, recording) && phase != PressayRunPhase.FAILED && phase != PressayRunPhase.IDLE
+
   fun accepts(requestId: String, activeId: String?, recording: Boolean) = recording && requestId == activeId
 }
 

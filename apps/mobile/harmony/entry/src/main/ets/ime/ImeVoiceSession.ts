@@ -145,7 +145,7 @@ export interface RunResult {
 }
 
 export interface VoiceSessionCallbacks {
-  onPhase(phase: VoicePhase): void;
+  onPhase(phase: VoicePhase, delivering?: boolean): void;
   /** Live preview: the refined part plus the not-yet-refined tail. */
   onLive(formatted: string, tail: string): void;
   onLevel(level: number): void;
@@ -163,10 +163,8 @@ export interface VoiceSessionCallbacks {
   onDuration?(remainingMs: number, urgent: boolean): void;
   /** The run ended quietly with no speech heard (not a failure): the run-terminal `run_empty`. */
   onEmpty?(): void;
-  /** The run carries on from the local recording, slower (Android `onSpeechFallback`); `quota` when the free
-   * quota ran out. */
   onRetry?(temporary: boolean): void;
-  onFallback?(quota: boolean): void;
+  onStopped?(): void;
 }
 
 export type KeyboardRecovery = 'quota_exhausted' | 'client_unsupported' | 'open_app';
@@ -653,11 +651,11 @@ export class ImeVoiceSession {
     this.stopping = true;
     this.stoppedAt = Date.now();
     this.diagnostics.stopped();
+    this.callbacks.onStopped?.();
     this.schedule(
       () => {
         if (!this.terminated) {
           this.diagnostics.metrics.slowNoticeMs = this.diagnostics.elapsed();
-          this.callbacks.onFallback?.(this.quotaBackup);
         }
       },
       SPEECH_FALLBACK.waitNoticeMs,
@@ -1206,7 +1204,7 @@ export class ImeVoiceSession {
           recordingId: this.recordingId,
         };
         this.close();
-        this.callbacks.onPhase('idle');
+        this.callbacks.onPhase('idle', true);
         done(result);
         break;
       }
@@ -1825,7 +1823,7 @@ export class ImeVoiceSession {
       recordingId: this.recordingId,
     };
     this.close();
-    this.callbacks.onPhase('idle');
+    this.callbacks.onPhase('idle', true);
     done(result);
   }
 
@@ -1899,6 +1897,10 @@ export class ImeVoiceSession {
   private failureReason: RunFailureReason = 'service_unavailable';
   /** The ticket was refused for quota: the file recovery is the free plan's slower backup. */
   private quotaBackup = false;
+
+  get usedQuotaBackup(): boolean {
+    return this.quotaBackup;
+  }
 
   private recoveryForKeyboard(): KeyboardRecovery | undefined {
     if (this.needsApp) return 'open_app';
@@ -2196,7 +2198,7 @@ export class ImeVoiceSession {
       return;
     if (outcome === 'no_speech') this.discardSilentRecording();
     this.close();
-    this.callbacks.onPhase('idle');
+    this.callbacks.onPhase('idle', outcome !== null && outcome !== 'no_speech');
     if (outcome === null)
       this.callbacks.onFailed(
         this.fileFailureMessage || 'incomplete',

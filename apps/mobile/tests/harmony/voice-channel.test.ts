@@ -114,12 +114,13 @@ it.each(['dictation', 'translation'])(
       confirmed: true,
       closeMicrophone: async () => {},
       finishHostCapture: async () => {},
-      callbacks: { ...voice.callbacks, onPhase: vi.fn() },
+      callbacks: { ...voice.callbacks, onPhase: vi.fn(), onStopped: vi.fn() },
       startedAt: Date.now() - 1000,
       adapter: { finishMessages: () => [] },
       drain: () => true,
     });
     await voice.stop();
+    expect(voice.callbacks.onStopped).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(14999);
     expect(messages().some((message) => (message as { type?: string }).type === 'stop')).toBe(
       false,

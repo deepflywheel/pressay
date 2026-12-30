@@ -39,7 +39,7 @@ import {
 } from './ImeRewriteClient';
 import type { CommandDelivery } from './ImeRewriteClient';
 import { commandInstruction, instructionWithinLimit } from './CommandPolicy';
-import { COMMAND_LIMITS } from '../generated/PressayRunPhase.generated';
+import { COMMAND_LIMITS, SPEECH_FALLBACK } from '../generated/PressayRunPhase.generated';
 import { sealContext } from '../pressay/ContextSeal';
 import {
   CLIENT_DOWNLOAD_URL,
@@ -462,6 +462,7 @@ interface HistoryRow {
 }
 
 interface DeliveryIdentity {
+  session?: ImeVoiceSession;
   ownerId: string;
   accessToken: string;
 }
@@ -1163,6 +1164,38 @@ export class ImeController implements KeyboardActions {
       .slice(0, 3);
   }
 
+  // The session closes before command rewriting, editor insertion and clipboard fallback.
+  // Keep one deadline in the IME across all of those asynchronous handoffs.
+  private deliveryWait: ActiveRun | null = null;
+  private deliveryTimer: number | null = null;
+
+  private startDeliveryWait(run: ActiveRun): void {
+    if (this.deliveryWait === run) return;
+    this.endDeliveryWait();
+    this.deliveryWait = run;
+    this.deliveryTimer = setTimeout(() => {
+      if (this.deliveryWait !== run) return;
+      this.deliveryTimer = null;
+      if (this.session !== run.session || !this.keyboardVisible || !this.canDeliver(run)) return;
+      const quota = run.session.usedQuotaBackup;
+      const slow = this.tr('backupSlow');
+      this.showNotice(
+        quota ? `${this.tr('backupTitle')}\n${slow}` : slow,
+        quota ? 'warning' : 'info',
+        'file-asr',
+        quota ? this.upgradeAction() : null,
+      );
+    }, SPEECH_FALLBACK.waitNoticeMs);
+  }
+
+  private endDeliveryWait(session?: ImeVoiceSession): void {
+    if (!this.deliveryWait || (session && this.deliveryWait.session !== session)) return;
+    if (this.deliveryTimer !== null) clearTimeout(this.deliveryTimer);
+    this.deliveryTimer = null;
+    this.deliveryWait = null;
+    if (this.notice?.kind === 'file-asr') this.clearNotice();
+  }
+
   private runActive(): boolean {
     return this.starting || this.rewriting || this.voicePhase !== 'idle';
   }
@@ -1414,6 +1447,7 @@ export class ImeController implements KeyboardActions {
   /** Drop everything, the version notice included (new host session, sign-out); reflectVersionPolicy() brings
    * a still-current version notice back. */
   private clearAllNotices(): void {
+    this.endDeliveryWait();
     this.learningSession += 1;
     this.waitingLearning = [];
     this.versionNotice = null;
@@ -1933,6 +1967,7 @@ export class ImeController implements KeyboardActions {
 
   /** Top bar ×: explicit abort (abort.md). */
   abortRun(): void {
+    this.endDeliveryWait();
     // Text already formed is kept in history as "closed" (Android `abortActiveRun`): no host write, no
     // clipboard. A command's spoken instruction is not body text and is not kept.
     const run = this.run;
@@ -2083,11 +2118,14 @@ export class ImeController implements KeyboardActions {
       this.clientHeader,
       i18n.System.getSystemLocale(),
       {
-        onPhase: (phase) => {
+        onPhase: (phase, delivering) => {
           if (this.session !== session) return;
           // The time-limit line belongs to listening only (Android clears `voiceWarning` when it ends).
           if (phase !== 'listening') this.durationWarning = null;
-          if (phase === 'idle' && this.notice?.kind === 'file-asr') this.clearNotice();
+          if (phase === 'idle') {
+            if (!delivering) this.endDeliveryWait(session);
+            if (!this.deliveryWait && this.notice?.kind === 'file-asr') this.clearNotice();
+          }
           this.voicePhase = phase;
           this.starting = false;
           this.publishModel();
@@ -2103,6 +2141,7 @@ export class ImeController implements KeyboardActions {
           const run = this.run;
           if (!run || run.session !== session) return;
           if (!this.canDeliver(run)) {
+            this.endDeliveryWait(session);
             this.run = null;
             this.clearDetachedStop();
             this.detachedSession = null;
@@ -2112,6 +2151,7 @@ export class ImeController implements KeyboardActions {
           const target = this.takeRunEventTarget(run, session);
           if (this.detachedSession === session) {
             this.detachedSession = null;
+            this.endDeliveryWait(session);
             this.landDetachedRun(run, result, target);
             return;
           }
@@ -2161,6 +2201,7 @@ export class ImeController implements KeyboardActions {
           this.publishModel();
         },
         onRetry: (temporary) => {
+          this.endDeliveryWait(session);
           if (this.session !== session) return;
           const valid = (): boolean =>
             this.keyboardVisible &&
@@ -2195,15 +2236,8 @@ export class ImeController implements KeyboardActions {
             },
           );
         },
-        onFallback: (quota) => {
-          if (this.session !== session || this.secureInput || !this.keyboardVisible) return;
-          const slow = this.tr('backupSlow');
-          this.showNotice(
-            quota ? `${this.tr('backupTitle')}\n${slow}` : slow,
-            quota ? 'warning' : 'info',
-            'file-asr',
-            quota ? this.upgradeAction() : null,
-          );
+        onStopped: () => {
+          if (this.run?.session === session) this.startDeliveryWait(this.run);
         },
       },
       context ?? null,
@@ -2215,6 +2249,7 @@ export class ImeController implements KeyboardActions {
           this.store.onboardingCoach() !== null,
       },
     );
+    this.endDeliveryWait();
     this.session = session;
     this.run = {
       session,
@@ -2488,7 +2523,7 @@ export class ImeController implements KeyboardActions {
     }
     const record = (status: HistoryStatus): boolean => {
       // Only a dictation written straight into the field opens a window (Android `opensObservation`).
-      if (status === 'inserted' && result.partialAsr)
+      if (this.session === run.session && status === 'inserted' && result.partialAsr)
         this.showNotice(
           this.tr(
             mode === 'translation'
@@ -2499,7 +2534,7 @@ export class ImeController implements KeyboardActions {
           ),
           'warning',
         );
-      if (status === 'inserted' && mode === 'dictation')
+      if (this.session === run.session && status === 'inserted' && mode === 'dictation')
         this.scheduleObservation(result.text, ownerId, target);
       return recordRow(status);
     };
@@ -2979,12 +3014,14 @@ export class ImeController implements KeyboardActions {
     this.clearFrozenMaterial();
     const instruction = commandInstruction(result.transcript, result.text);
     if (!instruction) {
+      this.endDeliveryWait(run.session);
       // No instruction heard is the empty terminal state (Android `executeCommandMode`).
       this.reportRunTerminal(target, 'run_empty');
       this.showNotice(this.tr('keptOriginal'), 'warning');
       return;
     }
     if (!instructionWithinLimit(instruction)) {
+      this.endDeliveryWait(run.session);
       // An instruction over the limit fails without being truncated: its tail may hold the user's corrections.
       this.reportRunTerminal(target, 'run_failed', 'command_failed');
       this.showNotice(this.tr('commandFixInput'), 'error');
@@ -3016,6 +3053,7 @@ export class ImeController implements KeyboardActions {
         if (this.rewriteTarget === target) this.rewriteTarget = null;
         // Account switched meanwhile: the reply belongs to the other account, drop it (no event, like Android).
         if (!this.canDeliver(run)) {
+          this.endDeliveryWait(run.session);
           this.publishModel();
           return;
         }
@@ -3087,6 +3125,7 @@ export class ImeController implements KeyboardActions {
         this.activeRewrite = null;
         this.rewriting = false;
         if (this.rewriteTarget === target) this.rewriteTarget = null;
+        this.endDeliveryWait(run.session);
         if (!(error instanceof RewriteError))
           hilog.warn(0x5052, 'PressayIme', 'rewrite failed: %{public}s', String(error));
         this.reportRunTerminal(target, 'run_failed', 'command_failed');
@@ -3171,12 +3210,20 @@ export class ImeController implements KeyboardActions {
     text: string,
     onStatus?: (status: HistoryStatus) => void,
   ): void {
-    if (!this.canDeliver(run)) return;
+    if (!this.canDeliver(run)) {
+      if (run.session) this.endDeliveryWait(run.session);
+      return;
+    }
     const generation = this.hostGeneration;
     const identity: DeliveryIdentity = { ownerId: run.ownerId, accessToken: run.accessToken };
     const settled = (copied: boolean): void => {
+      if (run.session) this.endDeliveryWait(run.session);
       if (!this.canDeliver(identity)) return;
-      if (this.keyboardVisible && generation === this.hostGeneration)
+      if (
+        (!run.session || this.session === run.session) &&
+        this.keyboardVisible &&
+        generation === this.hostGeneration
+      )
         this.showCopyReceipt(identity, text, copied);
       onStatus?.(copied ? 'copied' : 'failed');
     };
@@ -3208,7 +3255,12 @@ export class ImeController implements KeyboardActions {
     const client = this.client;
     const fallback = (): void => this.copyFallback(run, text, onStatus);
     const succeed = (): void => {
+      this.endDeliveryWait(run.session);
       if (!this.canDeliver(run)) return;
+      if (this.session !== run.session) {
+        onStatus?.('inserted');
+        return;
+      }
       // The keyboard's own write is the latest voice write: undo deletes it and puts back what it replaced.
       // publishModel below shows the key.
       if (mode) this.dictationUndo.recorded(text, replaced);
