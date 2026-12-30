@@ -103,6 +103,7 @@ export const SERVER_BUILTIN_MODULE_ROLES = {
   'node:async_hooks': 'in-process',
   'node:child_process': 'local-notification',
   'node:crypto': 'in-process',
+  'node:events': 'in-process',
   'node:fs': 'filesystem',
   'node:path': 'in-process',
   'node:timers/promises': 'in-process',

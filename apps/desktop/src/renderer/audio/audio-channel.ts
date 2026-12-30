@@ -213,6 +213,7 @@ export class AudioChannel {
 
   private readonly recording: RunRecording;
   private recoveryDiff: ReturnType<typeof compareRecovery>;
+  private recoveryMatched?: boolean;
   private checkedCoverage = false;
   private knownAudioGap = false;
   private readonly coverage = new TranscriptCoverage(
@@ -516,6 +517,9 @@ export class AudioChannel {
       this.clearTerminalTimer();
       this.closeConnectionsForReplacement();
       this.markAsrFinished();
+      const realtime = this.rawHistory.map((part) => part.text).join('');
+      if (realtime.trim())
+        this.recoveryMatched = realtime.replace(/\s/gu, '') === recovered.text.replace(/\s/gu, '');
       if (runtimeProfileLabel() === 'DEV') {
         this.recoveryDiff = compareRecovery(
           this.rawHistory.map((part) => part.text).join(''),
@@ -535,6 +539,15 @@ export class AudioChannel {
         return;
       }
       this.ticket = selected.ticket;
+      if (selected.ticket.fileResult) {
+        this.stopSentAt =
+          selected.ticket.requestedAt === undefined
+            ? null
+            : selected.ticket.requestedAt - performance.timeOrigin;
+        this.transcriptEnded = true;
+        this.handleServerMessage(selected.ticket.fileResult);
+        return;
+      }
       this.transcriptEnded = false;
       const generation = ++this.connectionGeneration;
       await Promise.race([
@@ -1888,6 +1901,7 @@ export class AudioChannel {
     const provider = this.streamProvider ?? this.ticket?.speechProvider;
     this.reportDiagnostic({
       event: 'recovery_decision',
+      ...(reason === 'pending_preview' ? this.coverage.previewEvidence : {}),
       ...(reason === 'internal_gap' || reason === 'voiced_tail' ? this.coverage.gapEvidence : {}),
       stage,
       reason,
@@ -1908,6 +1922,7 @@ export class AudioChannel {
     const provider = this.streamProvider ?? this.ticket?.speechProvider;
     this.reportDiagnostic({
       event: 'result_ready',
+      ...(this.recoveryMatched !== undefined ? { recoveryMatched: this.recoveryMatched } : {}),
       ...(runtimeProfileLabel() === 'DEV'
         ? {
             ...(this.checkedCoverage

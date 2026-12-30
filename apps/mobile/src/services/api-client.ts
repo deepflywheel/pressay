@@ -52,6 +52,8 @@ import {
   type GetMeResponse,
   type GetSpeechProvidersResponse,
   type SpeechProvider,
+  type SpeechRunConfig,
+  SPEECH_FLOW_REFINE_TIMEOUT_MS,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
   SPEECH_FALLBACK,
   commandContract,
@@ -733,11 +735,14 @@ export function createFileVoiceRun(
   requestId: string,
   fileTaskId: string,
   fileTranscript: string,
+  fileConfig?: SpeechRunConfig,
+  signal?: AbortSignal,
 ) {
   return request(createSpeechRunContract, {
     token,
-    body: { requestId, fileTaskId, fileTranscript },
-    timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS,
+    ...(signal ? { signal } : {}),
+    body: { requestId, fileTaskId, fileTranscript, ...(fileConfig ? { fileConfig } : {}) },
+    timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS + (fileConfig ? SPEECH_FLOW_REFINE_TIMEOUT_MS : 0),
   });
 }
 

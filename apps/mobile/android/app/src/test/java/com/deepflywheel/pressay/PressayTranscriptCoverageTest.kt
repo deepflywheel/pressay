@@ -5,6 +5,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressayTranscriptCoverageTest {
+  @Test fun exactReplayRequiresBothMatchingWordsAndTime() {
+    val c = PressayTranscriptCoverage(200.0)
+    c.transcript(true, "不要发", 1200.0, 200.0)
+    c.transcript(false, "不要发", 1200.0, 200.0)
+    assertFalse(c.unsafe(false))
+    c.transcript(false, "不要发", 2200.0, 1200.0)
+    assertTrue(c.unsafe(false))
+    c.transcript(false, "不要发", 1200.0, 200.0)
+    assertTrue(c.unsafe(false))
+  }
+
+  @Test fun finalCannotDropMeaningfulSuffix() {
+    for ((preview, final) in listOf("不要发" to "要发", "他没来" to "他来。", "去不去" to "去", "转账5000" to "转账500", "下午三点半" to "下午三点", "发给张三和李四" to "发给张三")) {
+      val c = PressayTranscriptCoverage(200.0)
+      c.transcript(false, preview, 1200.0, 200.0)
+      c.transcript(true, final, 1200.0, 200.0)
+      assertTrue(c.unsafe(false))
+      assertTrue(c.evidence["previewShortened"] == true)
+    }
+  }
+
   @Test fun 前半句稳定后持续语音需要恢复而自然静音不需要() {
     for (silent in listOf(false, true)) {
       val coverage = PressayTranscriptCoverage(200.0)

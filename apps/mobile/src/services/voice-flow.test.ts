@@ -1656,6 +1656,32 @@ function recordingForRun() {
   return recording;
 }
 describe('移动端完整录音恢复', () => {
+  it('uses the completed file result without opening another socket', async () => {
+    const recording = recordingForRun();
+    mocks.createVoiceRun.mockRejectedValueOnce(
+      new ApiError('quota exhausted', 429, 'quota_exhausted'),
+    );
+    mocks.createFileVoiceRun.mockResolvedValue({
+      runId: 'file-run',
+      providerGrant: null,
+      fileResult: {
+        type: 'refined',
+        refinedText: '不要转账五千。',
+        wordCount: 6,
+        detectedLanguage: 'zh',
+        quality: 'formatted',
+      },
+    });
+    const run = makeRun(() => {}, false, undefined, { recording, fileRecoveryEnabled: true });
+    await run.start();
+    await run.stop();
+    await expect(run.result).resolves.toMatchObject({
+      runId: 'file-run',
+      refinedText: '不要转账五千。',
+    });
+    expect(mocks.createFileVoiceRun.mock.calls[0]?.[4]).toMatchObject({ mode: 'dictation' });
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
   it('额度备用停录后直接识别，再进入文字通道，终态撤销提示', async () => {
     const snapshots: VoiceRunSnapshot[] = [];
     const recording = recordingForRun();

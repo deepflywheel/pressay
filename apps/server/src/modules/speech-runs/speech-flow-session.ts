@@ -20,7 +20,14 @@ import {
   type SpeechProvider,
   type SpeechFileTask,
 } from '@pressay/contracts';
-import type { WebSocket } from 'ws';
+export interface FlowTransport {
+  readonly readyState: number;
+  readonly OPEN: number;
+  on(event: 'message', listener: (data: unknown, isBinary: boolean) => void): unknown;
+  on(event: 'close' | 'error', listener: () => void): unknown;
+  send(data: string, callback?: (error?: Error) => void): unknown;
+  close(code?: number): unknown;
+}
 import type { DevlogTraceContext } from '@deepflywheel/devlog';
 
 import {
@@ -192,7 +199,7 @@ export class SpeechFlowSession {
   });
 
   constructor(
-    private readonly socket: WebSocket,
+    private readonly socket: FlowTransport,
     /** Identity issued by the server when creating a run; settlement primary key, no longer declared by the client in the start. */
     private readonly runId: string,
     private readonly user: UserAccount,

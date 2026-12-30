@@ -13,6 +13,7 @@ import type {
   DictionaryWriteResult,
   RunPhase,
   SpeechRunConfig,
+  SpeechFlowServerMessage,
   UsageQuota,
   UsageStats,
   CommerceEntitlement,
@@ -378,6 +379,8 @@ export type VoiceQuotaBackupStart = Pick<VoiceChannelTicket, 'runId' | 'micropho
 /** File is a frozen plain text document on the server side; does not carry real-time provider authorization. */
 export type VoiceFileTicket = Omit<VoiceChannelTicket, 'speechProvider'> & {
   readonly speechProvider: null;
+  readonly fileResult?: Extract<SpeechFlowServerMessage, { type: 'refined' }>;
+  readonly requestedAt?: number;
 };
 
 /**
@@ -496,6 +499,8 @@ export type VoiceRuntimeDiagnostic =
   | { readonly event: 'file_asr_prepare_failed' }
   | {
       readonly event: 'recovery_decision';
+      readonly previewDeltaMs?: number;
+      readonly previewShortened?: boolean;
       readonly stage: 'capture' | 'connect' | 'asr_stream' | 'asr_finish' | 'refine' | 'reconnect';
       readonly reason: VoiceRecoveryReason;
       readonly gapMs?: number;
@@ -510,6 +515,7 @@ export type VoiceRuntimeDiagnostic =
     }
   | {
       readonly event: 'result_ready';
+      readonly recoveryMatched?: boolean;
       readonly comparison?: {
         readonly previousGap: boolean;
         readonly previousTail: boolean;

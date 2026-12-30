@@ -34,6 +34,11 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
   private var partialEnd = 0.0
   private var preview = ""
   private var unresolved = false
+  private var lastFinal = ""
+  private var lastStart = -1.0
+  private var lastEnd = 0.0
+  private var shortened = false
+  val evidence = mutableMapOf<String, Any>()
 
   fun audio(bytes: ByteArray, length: Int) {
     for (i in 0 until length - 1 step 2) {
@@ -95,6 +100,8 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
     if (!text.any { it.isLetterOrDigit() }) return
     val end = endMs ?: 0.0
     if (!final) {
+      if (startMs != null && startMs >= 0 && end > startMs &&
+        startMs == lastStart && end == lastEnd && text == lastFinal) return
       previewStart = startMs?.takeIf { it >= 0 && it < end } ?: -1.0
       preview = text.trim()
       partialEnd = end
@@ -104,22 +111,37 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
       val start = startMs?.takeIf { it >= 0 && it <= end } ?: stableEnd
       if (end > start) spans.add(start to end)
     }
+    lastFinal = text
+    lastStart = startMs ?: -1.0
+    lastEnd = end
     stableUnits += text.trim().length
     stableEnd = maxOf(stableEnd, end)
     val prefix = text.trim()
     val punctuation = Regex("[.!?。！？,，]+$")
-    val sameWords = preview.replace(punctuation, "") == prefix.replace(punctuation, "")
+    val before = preview.replace(punctuation, "")
+    val after = prefix.replace(punctuation, "")
+    val sameWords = before == after
     if (preview.isNotEmpty() && !sameWords && previewStart >= 0 && startMs != null &&
       startMs >= partialEnd && partialEnd > previewStart) skipped.add(previewStart to partialEnd)
+    val lostNegation = previewStart >= 0 && startMs == previewStart && end == partialEnd &&
+      before.length == after.length + 1 && before.commonPrefixWith(after).length.let { index ->
+        before[index] in "不没别未" && before.drop(index + 1) == after.drop(index)
+      }
+    shortened = lostNegation || preview.startsWith(prefix) && preview.drop(prefix.length).any { it.isLetterOrDigit() }
     unresolved = (!sameWords && partialEnd > 0 && end > 0 && partialEnd > stableEnd + Policy.timestampSlackMs) ||
-      (preview.startsWith(prefix) && preview.drop(prefix.length).any { it.isLetterOrDigit() })
+      shortened
     if (!unresolved) partialEnd = 0.0
     preview = ""
   }
 
   // Mirror the shared detector. Never draw support from a neighboring word.
   private fun missing(from: Double, to: Double, tail: Boolean): Boolean {
-    if (skipped.any { it.first >= from && it.second <= to }) return true
+    fun gap(active: Int): Boolean {
+      evidence["gapMs"] = kotlin.math.round(to - from).toInt()
+      evidence["activeMs"] = active
+      return true
+    }
+    if (skipped.any { it.first >= from && it.second <= to }) return gap(0)
     if (to - from <= Policy.timestampSlackMs * (if (tail) 1 else 2)) return false
     val frameMs = Policy.frameSamples / 16.0
     val first = maxOf(0, kotlin.math.ceil((from - leadingMs) / frameMs).toInt())
@@ -158,26 +180,38 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
       }
       val speech = count >= Policy.minLocalActive && high >= peakFloor && high > low * Policy.energyRatio &&
         (max - min > Policy.crossingSpread || max >= Policy.frameSamples - 1)
-      if (speech && (votes[i % width] || (legacy && i + width >= first + slack))) return true
+      if (speech && (votes[i % width] || (legacy && i + width >= first + slack))) {
+        val threshold = minOf(foreground, (Policy.minRms * Policy.minRms).toDouble())
+        return gap((powerByFrame.subList(i, i + width).count { it > 0 && it >= threshold } * frameMs).toInt())
+      }
       votes[i % width] = speech
     }
     return false
   }
 
   fun unsafe(deadline: Boolean, pending: String = ""): Boolean {
+    evidence.clear()
+    fun reject(reason: String): Boolean {
+      evidence["coverageReason"] = reason
+      if (reason == "pending_preview") {
+        evidence["previewShortened"] = shortened
+        evidence["previewDeltaMs"] = kotlin.math.round(maxOf(0.0, partialEnd - stableEnd)).toInt()
+      }
+      return true
+    }
     var through = 0.0
     for ((start, end) in spans.sortedBy { it.first }) {
-      if (start > through && missing(through, start, false)) return true
+      if (start > through && missing(through, start, false)) return reject("internal_gap")
       through = maxOf(through, end)
     }
-    if (unresolved || pending.length > Policy.pendingLimit) return true
+    if (unresolved || pending.length > Policy.pendingLimit) return reject("pending_preview")
     val includesPreview = deadline && pending.isNotBlank()
-    if (preview.isNotEmpty() && !includesPreview) return true
+    if (preview.isNotEmpty() && !includesPreview) return reject("pending_preview")
     val covered = maxOf(stableEnd, if (includesPreview) partialEnd else 0.0)
     if (covered == 0.0 && !includesPreview && stableUnits > 0 && voicedWindows >= Policy.sparseWindows &&
-      stableUnits <= voicedWindows) return true
-    if (covered > 0 && missing(covered, samples / 16.0 + leadingMs, true)) return true
+      stableUnits <= voicedWindows) return reject("missing_timing")
+    if (covered > 0 && missing(covered, samples / 16.0 + leadingMs, true)) return reject("voiced_tail")
     return deadline && !includesPreview && samples > 0 &&
-      (covered == 0.0 || samples / 16.0 + leadingMs > covered + Policy.timestampSlackMs)
+      (covered == 0.0 || samples / 16.0 + leadingMs > covered + Policy.timestampSlackMs) && reject(if (covered == 0.0) "missing_timing" else "deadline_tail")
   }
 }

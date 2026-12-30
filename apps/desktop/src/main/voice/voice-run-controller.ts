@@ -8,6 +8,7 @@ import {
 import { defaultTranslationTarget } from '../../shared/translation-target.js';
 import {
   CLIENT_ASR_DIAGNOSTICS_SCHEMA,
+  RUN_DIAGNOSTICS_SCHEMA,
   OUTPUT_LANGUAGE_SCHEMA,
   resolveSpokenLanguages,
   SPEECH_FALLBACK_MAX_REALTIME_WAIT_MS,
@@ -432,6 +433,7 @@ class VoiceRunController {
   private commandDelivery: 'replace' | 'insert' | undefined;
   private runOutputLanguage: SpeechRunConfig['outputLanguage'] = 'auto';
   /** Abort handle for in-transit rewrite requests: Esc to truly terminate the request, not just discard the result. */
+  private fileRefineAbort: AbortController | null = null;
   private activeRewriteAbort: AbortController | null = null;
 
   /**
@@ -553,6 +555,8 @@ class VoiceRunController {
         desktopNotifications.clearSpeechRetry();
       }
       recordingStore.discardTransient(runId);
+      this.fileRefineAbort?.abort();
+      this.fileRefineAbort = null;
       fileRecovery.cancel(runId);
       speechStreamHost.abort(runId);
     });
@@ -1746,6 +1750,10 @@ class VoiceRunController {
       const session = await authStore.accessTokenSnapshot();
       if (!live() || !session || session.userId !== this.ownerGuard?.ownerId || !taskId)
         return null;
+      const abort = new AbortController();
+      this.fileRefineAbort = abort;
+      const config = this.buildRunConfig();
+      const requestedAt = performance.timeOrigin + performance.now();
       const response = await withTicketTrace(runId, 'file_ticket', () =>
         apiClient.createFileVoiceRun(
           session.token,
@@ -1753,6 +1761,8 @@ class VoiceRunController {
           taskId,
           text,
           this.runTrace ?? undefined,
+          config.mode === 'dictation' ? config : undefined,
+          abort.signal,
         ),
       );
       if (!live()) return null;
@@ -1770,7 +1780,10 @@ class VoiceRunController {
             response.data.ticket,
             this.runTrace ?? undefined,
           ),
-          config: this.buildRunConfig(),
+          config,
+          ...(response.data.fileResult
+            ? { fileResult: response.data.fileResult, requestedAt }
+            : {}),
         },
       };
     } catch (error) {
@@ -2288,6 +2301,17 @@ class VoiceRunController {
       traceContext: this.runTrace,
     } as const;
     if (diagnostic.event === 'recovery_decision') {
+      const metrics = this.asrDiagnostics.metrics.data;
+      const parsed = RUN_DIAGNOSTICS_SCHEMA.shape.coverageReason.safeParse(diagnostic.reason);
+      if (parsed.success && parsed.data) {
+        metrics.coverageReason = parsed.data;
+        if (diagnostic.gapMs !== undefined) metrics.gapMs = diagnostic.gapMs;
+        if (diagnostic.activeMs !== undefined) metrics.activeMs = diagnostic.activeMs;
+        if (diagnostic.previewDeltaMs !== undefined)
+          metrics.previewDeltaMs = diagnostic.previewDeltaMs;
+        if (diagnostic.previewShortened !== undefined)
+          metrics.previewShortened = diagnostic.previewShortened;
+      }
       logger.event(diagnostic.action === 'fail' ? 'error' : 'warn', {
         ...common,
         eventName: 'voice.runtime.recovery_decision',
@@ -2307,6 +2331,8 @@ class VoiceRunController {
         },
       });
     } else if (diagnostic.event === 'result_ready') {
+      if (diagnostic.recoveryMatched !== undefined)
+        this.asrDiagnostics.metrics.data.recoveryMatched = diagnostic.recoveryMatched;
       this.asrDiagnostics.metrics.data.partial = diagnostic.coverage === 'partial';
       this.asrDiagnostics.metrics.data.refinementEndMs = this.asrDiagnostics.metrics.elapsed();
       if (diagnostic.coverage === 'partial')

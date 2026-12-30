@@ -110,6 +110,9 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
       metrics["pendingAudioMs"] = clampMs(bytes / 32 - processed.toLong())
     }
   }
+  @Synchronized fun coverage(evidence: Map<String, Any>) {
+    if (frozen == null) metrics.putAll(evidence)
+  }
   @Synchronized fun milestone(key: String) { if (frozen == null) metrics[key] = elapsed() }
   @Synchronized fun partial() { metrics["partial"] = true }
   @Synchronized fun transport(error: Throwable) {

@@ -1645,6 +1645,11 @@ class PressayVoiceClient(
       inputSealed && preReadyAudio.size() == 0 && capturedAudioBytes == sentAudioBytes
     }
     if (!finishRequested || !inputComplete || knownAudioGap || synchronized(audioLock) { coverage.unsafe(false) }) {
+      asrDiagnostics.coverage(when {
+        !finishRequested || !inputComplete -> mapOf("coverageReason" to "audio_mismatch")
+        knownAudioGap -> mapOf("coverageReason" to "known_gap")
+        else -> synchronized(audioLock) { coverage.evidence.toMap() }
+      })
       if (!finishRequested || !inputComplete) currentProvider?.let(::noteProviderFailure)
       rejectIncomplete()
       return
@@ -2426,6 +2431,9 @@ class PressayVoiceClient(
             if (!race.claim(PressayAsrRace.Winner.FILE)) return@thread
             // The file path won: an unfinished realtime branch is withdrawn (or, still waiting for its ticket, timed out).
             diagnostics.supersedeRealtime()
+            rawTranscript()?.takeIf { it.isNotBlank() }?.let {
+              diagnostics.coverage(mapOf("recoveryMatched" to (it.filterNot(Char::isWhitespace) == text.filterNot(Char::isWhitespace))))
+            }
             wholeText = text
             recoveredFileText = text
             closeConnectionsForReplacement()
@@ -2449,11 +2457,17 @@ class PressayVoiceClient(
         )
         fileRecovery.recover(id, current)
         if (!current()) return@thread
-        val ticket = fileRecovery.textTicket(manifest, current)
+        diagnostics.milestone("refinementStartMs")
+        val ticket = fileRecovery.textTicket(id, manifest, config, TERMINAL_TIMEOUT_MS + PressaySpeechTicket.TIMEOUT_MS, current)
         if (!current()) return@thread
         serverRunId = ticket.getString("runId")
         fileTextChannelActive = true
         connectionState = ConnectionState.READY
+        ticket.optJSONObject("fileResult")?.let { result ->
+          diagnostics.milestone("refinementEndMs")
+          complete(result)
+          return@thread
+        }
         openTextSocket(PressayMobileRuntimeModule.apiBaseUrl(context), ticket.getString("channelPath"), ticket.getString("ticket"), connectionGeneration, true)
       } catch (error: Throwable) {
         // Only the first stage (prepare → text) is the file ASR attempt; later complete/ticket failures do not change it.

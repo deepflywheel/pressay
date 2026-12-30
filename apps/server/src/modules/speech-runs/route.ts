@@ -1,3 +1,4 @@
+import { FileResponseTransport } from './file-response-transport.js';
 import { accountPrivateKey } from '../../data-access/context-key.repository.js';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -462,6 +463,64 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
           failure('upstream_unavailable', '本地实时听写未配置，请设置 PRESSAY_ASR_1_API_KEY'),
         );
       }
+      // This path never returns a redeemable ticket or caches a transcript for replay.
+      // A duplicate is rejected by the shared ledger, even on another instance.
+      if (parsed.body.fileConfig) {
+        const body = parsed.body;
+        const trace = getRequestTrace(request);
+        const key = JSON.stringify(['inline-file', user.id, body.fileTaskId, body.requestId]);
+        const created = await createRun(
+          user,
+          request.authToken!,
+          body,
+          key,
+          trace,
+          quotaBackupEnabled,
+          false,
+        );
+        if (!created.ok) return sendServiceResult(reply, created);
+        const issued = created.body;
+        const transport = new FileResponseTransport();
+        const abort = () => transport.close();
+        reply.raw.once('close', abort);
+        try {
+          const entry = await admitHandshake(transport, issued.ticket, issued.runId);
+          if (!entry?.fileInput)
+            return sendServiceResult(
+              reply,
+              failure(
+                transport.reason === 'unauthorized' ? 'forbidden' : 'upstream_unavailable',
+                'File admission failed',
+              ),
+            );
+          const privateKey = await accountPrivateKey(entry.user.id).catch(() => null);
+          if (reply.raw.destroyed || transport.closed) return;
+          new SpeechFlowSession(
+            transport,
+            entry.runId,
+            entry.user,
+            entry.provider as DirectProvider,
+            entry.traceContext,
+            { ...entry.fileInput, canContinue: () => isIssuingSessionAlive(entry) },
+            undefined,
+            privateKey,
+          );
+          const result = await transport.refine(parsed.body.fileConfig);
+          if (!result)
+            return sendServiceResult(
+              reply,
+              failure(
+                transport.reason === 'unauthorized' ? 'forbidden' : 'upstream_unavailable',
+                'File refinement unavailable',
+              ),
+            );
+          return sendServiceResult(reply, { ok: true, body: { ...issued, fileResult: result } });
+        } finally {
+          reply.raw.off('close', abort);
+          transport.close();
+          fileTextByTicket.delete(issued.ticket);
+        }
+      }
       const warmKey = parsed.body.warmHolder
         ? JSON.stringify([
             user.id,
@@ -592,6 +651,9 @@ async function createRun(
       expiresAt: claims.expiresAt,
       credentialSingleUse,
       ...(warmSlot ? { warmSlot } : {}),
+      ...(body.fileConfig
+        ? { continuationFrom: idempotencyKey, retainUntil: claims.expiresAt }
+        : {}),
       ...(body.continuationTicket ? { continuationFrom: body.continuationTicket } : {}),
       ...(claims.realtime ? { retainUntil: claims.realtime.continuationUntil } : {}),
     });
@@ -611,13 +673,14 @@ async function createRun(
       providerGrant,
       ...(claims.realtime?.flow ? { flow: claims.realtime.flow } : {}),
     };
-    issuedByIdempotencyKey.set(idempotencyKey, {
-      ticket,
-      body: issued,
-      userId: user.id,
-      sessionTokenHash,
-      expiresAt: claims.expiresAt,
-    });
+    if (!body.fileConfig)
+      issuedByIdempotencyKey.set(idempotencyKey, {
+        ticket,
+        body: issued,
+        userId: user.id,
+        sessionTokenHash,
+        expiresAt: claims.expiresAt,
+      });
     return { ok: true, body: issued };
   };
   try {
@@ -796,6 +859,8 @@ async function createRun(
       providerGrant,
     );
   } catch (error) {
+    if (error instanceof SpeechTicketAlreadyContinued && body.fileConfig)
+      return failure('conflict', 'File refinement already requested');
     if (error instanceof SpeechTicketAlreadyContinued)
       return failure('forbidden', '语音接续票据不可用');
     logServerEvent('error', { eventName: 'voice.grant.failed', error });
