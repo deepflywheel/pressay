@@ -227,7 +227,8 @@ async function activeVoice() {
   store.writeState(store.deviceFile, JSON.stringify({ consentOwnerIds: [first.ownerId] }));
   const { ImeVoiceSession } = await import(rootPath + '/ime/ImeVoiceSession');
   const callbacks = { onLevel: vi.fn(), onDone: vi.fn(), onFailed: vi.fn(), onPhase: vi.fn() };
-  const send = vi.fn();
+  const { ProviderWrites } = await import(rootPath + '/ime/VoiceRunPolicy');
+  const send = vi.fn(async () => true);
   const close = vi.fn(async () => undefined);
   const session = Object.assign(new ImeVoiceSession(store, 'client', 'en-US', callbacks), {
     auth: first,
@@ -236,6 +237,9 @@ async function activeVoice() {
     encoder: 1,
     adapter: { networkFrameBytes: 640 },
     providerSocket: { send, close },
+    providerWrites: new ProviderWrites(() => {
+      throw new Error('unexpected write failure');
+    }),
     pressaySocket: { send: vi.fn(), close },
     pressayReady: true,
   });

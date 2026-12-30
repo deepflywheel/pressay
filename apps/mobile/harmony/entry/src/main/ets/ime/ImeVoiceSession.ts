@@ -892,7 +892,7 @@ export class ImeVoiceSession {
       pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength),
     );
     if (pages === null) return false;
-    if (!this.providerSocket) return false;
+    if (!this.providerSocket || !this.providerWrites) return false;
     if (pages.byteLength > 0) this.sendProvider(pages);
     this.streamSubmittedBytes += pcm.byteLength;
     return true;
