@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { candidateVersion, reusableWebsite, verifyWebsiteCopy } from './backend-release.mjs';
 import { randomUUID } from 'node:crypto';
 import { isPrivatePath } from '../private-path.mjs';
 import { hostname } from 'node:os';
@@ -219,7 +220,11 @@ function ecs() {
 }
 function sites() {
   const config = releaseStoreConfig(registration);
-  return { store: siteStoreFor(config), kvs: siteDeployment.createKeyValueStore(config.kvsArn) };
+  return {
+    uploadTarget: { bucket: config.siteBucket, region: config.region },
+    store: siteStoreFor(config),
+    kvs: siteDeployment.createKeyValueStore(config.kvsArn),
+  };
 }
 const lockTarget = () => ({
   bucket: ecs().resolved.deployBucket,
@@ -389,7 +394,7 @@ function initialize(file, options) {
     );
   }
   const { head, dirty } = identity();
-  const version = readJSON(path.join(productRoot, 'apps/desktop/package.json')).version;
+  const version = candidateVersion(scope);
   const m = validateCandidate(
     {
       schemaVersion: 2,
@@ -519,25 +524,28 @@ function webReleaseId(m) {
     .replace('T', '-');
   return `${stamp}-${m.head.slice(0, 12)}`;
 }
-function prepareWebsite(file, m) {
+function prepareWebsite(file, m, fresh) {
   const output = path.join(path.dirname(file), 'web-activated');
   if (!m.web) {
     // Only activated downloads are displayed on the website: The client platform for this round will follow the current online version.
     const versions = projectedClientVersions(m, m.backend?.websiteVersions);
-    run(
-      process.execPath,
-      [
-        path.join(productRoot, 'scripts/distribution/transaction/clean-build.mjs'),
-        '@pressay/web...',
-      ],
-      {
-        env: websiteVersionEnv(versions),
-      },
-    );
-    // The previous interruption may have left old builds and old checksums.sha256; these remnants will be included in the list as this round of files.
+    const reuse = reusableWebsite(m, versions, fresh);
+    if (!reuse) {
+      run(
+        process.execPath,
+        [
+          path.join(productRoot, 'scripts/distribution/transaction/clean-build.mjs'),
+          '@pressay/web...',
+        ],
+        {
+          env: websiteVersionEnv(versions),
+        },
+      );
+    }
     rmSync(output, { recursive: true, force: true });
     mkdirSync(output, { recursive: true });
     cpSync(path.join(gitRoot, 'artifacts/web/build/dist'), output, { recursive: true });
+    if (reuse) verifyWebsiteCopy(m, output);
     const checksums =
       walk(output)
         .map((name) => `${fileDigest(path.join(output, name))}  ${name}`)
@@ -653,8 +661,6 @@ async function preflight(stage, facts) {
   assertPreflight(report);
   return report;
 }
-const candidateVersion = () =>
-  readJSON(path.join(productRoot, 'apps/desktop/package.json')).version;
 async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegression = null } = {}) {
   if (m.state !== 'local_verified') throw new Error('prepare 需要 local_verified');
   // When the actual product acceptance is rewritten with complete access evidence from HEAD, the modification is immediately saved, and subsequent interruptions do not need to be judged again.
@@ -708,7 +714,8 @@ async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegressio
   for (const platform of clients.filter((p) => !m[p]?.preparedAt))
     clientTargets[platform].preflight();
   for (const platform of clients) prepareClient(file, m, platform);
-  if (m.scope.backend && !m.backend) {
+  const freshBackend = m.scope.backend && !m.backend;
+  if (freshBackend) {
     // The release acceptance for the same clean HEAD has actually been passed by default. This evidence is reused, and the same acceptance is not run again before packaging by the deployer. If there is no evidence, the acceptance will still be run as usual.
     const reused = defaultGateReusable(m);
     // Both website builds use the same origin feed snapshot. The intermediate site only shows live installers.
@@ -737,7 +744,7 @@ async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegressio
         sites(),
       );
   }
-  if (m.scope.web) prepareWebsite(file, m);
+  if (m.scope.web) prepareWebsite(file, m, freshBackend);
   validateCandidate(m);
   // Staging never grants activation. The normal prepare pass still verifies the frozen artifacts.
   if (stageOnly) return;
@@ -1040,7 +1047,7 @@ export async function runRelease(args) {
     const stage = !m ? 'init' : m.state === 'local_verified' ? 'prepare' : 'run';
     await preflight(stage, {
       scope: m?.scope ?? releaseScope(values.scope),
-      version: m?.version ?? candidateVersion(),
+      version: m?.version ?? candidateVersion(releaseScope(values.scope)),
       ...identity(),
       manifest: m ?? undefined,
       rehearse: m?.rehearse ?? rehearseOrigins(values) ?? undefined,
@@ -1067,7 +1074,7 @@ export async function runRelease(args) {
     if (action === 'init' && values.scope) {
       await preflight('init', {
         scope: releaseScope(values.scope),
-        version: candidateVersion(),
+        version: candidateVersion(releaseScope(values.scope)),
         ...identity(),
         rehearse: rehearseOrigins(values) ?? undefined,
       });

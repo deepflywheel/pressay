@@ -354,6 +354,11 @@ test('发布计划的平台限制仅传给产品检查，普通验证与 PR 不�
   expect(
     verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS,
   ).toBeUndefined();
+  vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', '1');
+  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', 'none');
+  expect(verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS).toBe(
+    'none',
+  );
   vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', 'windows,android');
   expect(verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS).toBe(
     process.platform === 'win32' ? 'android,windows' : undefined,
