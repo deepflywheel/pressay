@@ -477,8 +477,8 @@ test('每个客户端平台的 S3 键与公网路径一一对应，feed 与稳�
 test('桌面平台只能经发布事务发布，不保留绕过 prepare/activate 的直发入口', () => {
   const root = JSON.parse(readFileSync(path.join(gitRoot, 'package.json'), 'utf8')).scripts;
   const product = JSON.parse(readFileSync(path.join(productRoot, 'package.json'), 'utf8')).scripts;
-  for (const name of ['deploy:pressay:desktop', 'deploy:pressay:windows'])
-    assert.equal(root[name], undefined, name);
+  for (const name of Object.keys(root))
+    assert.doesNotMatch(name, /^deploy:(?:pressay:)?(?:desktop|windows)$/u);
   for (const name of ['publish:desktop', 'publish:windows'])
     assert.equal(product[name], undefined, name);
   for (const file of ['publish-desktop-release.mjs', 'publish-windows-release.mjs']) {

@@ -167,7 +167,7 @@ test('完整 PR 和普通验证双向复用同一项纯检查，子集、不同�
   const daily = {
     daily: true,
     env: {
-      npm_lifecycle_event: 'pressay:verify',
+      npm_lifecycle_event: 'verify',
       PNPM_SCRIPT_SRC_DIR: cwd,
       PWD: cwd,
       PATH: [

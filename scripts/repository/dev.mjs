@@ -1,9 +1,11 @@
-export default function plan(
-  { controlCommand, packageCommand, withEnv, withEnvSet },
-  { scope = 'all', stream = false } = {},
-) {
-  const definition = ({ stream = false } = {}) => [
-    withEnv('pressay', 'server', packageCommand('.', stream ? 'dev:stream' : 'dev')),
+export default function plan({ withEnv }, { stream = false } = {}) {
+  // The public dev scripts own the matrix. Launch its worker directly to avoid re-entry.
+  return [
+    withEnv('pressay', 'server', [
+      process.execPath,
+      'scripts/runtime/run-local.mjs',
+      '--script',
+      stream ? 'dev:stream' : 'dev',
+    ]),
   ];
-  return typeof definition === 'function' ? definition({ stream }) : definition;
 }

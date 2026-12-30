@@ -63,6 +63,8 @@ cd pressay
 pnpm install --frozen-lockfile
 ```
 
+To prepare native test machines too, use `pnpm deps:install` in place of the install command above.
+
 From the repository root, start the local PostgreSQL container and development API.
 
 ```sh
@@ -75,6 +77,8 @@ In another terminal, check both endpoints. Each should return HTTP 200.
 curl --fail http://127.0.0.1:10040/livez
 curl --fail http://127.0.0.1:10040/readyz
 ```
+
+To run the server, desktop app, website, and admin app together instead, use [`pnpm dev`](docs/deployment.md#local-development-console) or `pnpm dev:stream` for plain logs. Run `pnpm dev:stop` from the same checkout to stop that session.
 
 Keep the server running while trying a client. Press Ctrl+C to stop the API.
 Run `pnpm run db:stop` to stop the database container and keep its data.

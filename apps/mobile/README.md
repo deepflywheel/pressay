@@ -44,7 +44,7 @@ pnpm run dev:mobile
    open apps/mobile/ios/PressayMobile.xcworkspace
    ```
 
-   Use this Xcode workflow on Xcode 27. The checkout's `pnpm run ios:mobile` launcher looks for the standalone `Simulator.app` used by earlier Xcode versions.
+   Use this Xcode workflow on Xcode 27. The checkout's `pnpm run dev:mobile:ios` launcher looks for the standalone `Simulator.app` used by earlier Xcode versions.
 
 3. In Pressay, enter a test email and request a code. Copy the code from `[DF MAIL SINK]` in the API terminal and enter it in the simulator. The app should advance to the privacy introduction. Metro serves JavaScript on port `8081` and the iOS Debug app uses the API at `http://127.0.0.1:10040`.
 
@@ -89,12 +89,12 @@ by Git.
 ### Earlier Xcode versions and Android
 
 On Xcode installations with `Simulator.app`, start the iOS build with
-`pnpm run ios:mobile`. Set `PRESSAY_IOS_SIMULATOR` if you need to select a
+`pnpm run dev:mobile:ios`. Set `PRESSAY_IOS_SIMULATOR` if you need to select a
 simulator other than the script's default. For Android, start an emulator and
 run the Android build from the repository root.
 
 ```sh
-pnpm run android:mobile
+pnpm run dev:mobile:android
 ```
 
 The clients connect to the development API on port `10040`. The iOS simulator

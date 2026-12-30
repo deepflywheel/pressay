@@ -55,8 +55,10 @@ else if (action === 'exec') {
     ...args,
   ];
 else {
-  if (!Object.hasOwn(manifest.scripts, action)) throw new Error('未知 Pressay 命令');
-  command = ['pnpm', 'run', action, ...args];
+  // Keep the deployment action separate from pnpm's built-in deploy command.
+  const script = action === 'deploy' ? 'deploy:run' : action;
+  if (!Object.hasOwn(manifest.scripts, script)) throw new Error('未知 Pressay 命令');
+  command = ['pnpm', 'run', script, ...args];
 }
 const child = spawnCommand(command[0], command.slice(1), {
   cwd: codeRoot,

@@ -89,7 +89,7 @@ sidebar:
 
 ### 启动脚本找不到 Simulator.app
 
-实测提交里的 `ios:mobile` 脚本会查找独立的 `Simulator.app`。使用 Xcode 27 时，在工作区里选择 **Product > Run**，通过 Device Hub 打开模拟器。
+`dev:mobile:ios` 脚本会查找独立的 `Simulator.app`。使用 Xcode 27 时，在工作区里选择 **Product > Run**，通过 Device Hub 打开模拟器。
 
 ### CocoaPods 拒绝 Podfile 校验和
 

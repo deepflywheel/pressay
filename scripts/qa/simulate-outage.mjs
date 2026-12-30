@@ -51,7 +51,7 @@ async function serverOutage() {
   if (!pid) {
     fail(
       `端口 ${port} 没有监听者。先确认 Docker 已启动、\`pnpm db:start\` 成功，` +
-        '再用根命令 `pnpm run pressay:dev:server` 起开发服务端。',
+        '再用根命令 `pnpm run dev:server` 起开发服务端。',
     );
   }
   const command = processCommand(pid);
@@ -77,7 +77,7 @@ async function serverOutage() {
   fs.utimesSync(serverEntry, now, now);
   log('已 touch 入口文件，tsx watch 应显示 Rerunning');
   const backAt = await waitFor(() => Boolean(findListener(port)), 60_000);
-  if (!backAt) fail('服务端 60 秒内没有重新监听；请看运行 pressay:dev:server 的终端');
+  if (!backAt) fail('服务端 60 秒内没有重新监听；请看运行 dev:server 的终端');
   log(
     `服务端已回来，实际中断 ${((backAt - closedAt) / 1000).toFixed(1)} 秒。看胶囊是否照常整理、通知窗有没有多余提示`,
   );

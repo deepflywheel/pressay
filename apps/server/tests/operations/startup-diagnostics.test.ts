@@ -169,7 +169,7 @@ describe('Pressay Server startup diagnostics', () => {
     );
 
     expect(formatServerStartupDiagnostic(diagnostic)).toBe(
-      '[pressay-server] startup failed phase=database code=database_schema_incompatible target=postgres port=5437 recovery="pnpm run pressay:db:reset --yes"',
+      '[pressay-server] startup failed phase=database code=database_schema_incompatible target=postgres port=5437 recovery="pnpm run db:reset --yes"',
     );
     expect(formatServerStartupDiagnostic(diagnostic)).not.toContain(privateUrl);
   });

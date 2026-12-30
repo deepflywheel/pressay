@@ -135,8 +135,7 @@ export class DevMatrixAlreadyRunningError extends Error {
   constructor(product, state) {
     super(
       `${product} 开发环境已在运行（PID ${String(state.ownerPid)}）。` +
-        `请回到原终端按 Ctrl+C，或执行 ` +
-        `node ./scripts/toolchain/scripts/run-dev-matrix.mjs ${product} --stop。`,
+        '请回到原终端按 Ctrl+C，或执行 pnpm dev:stop。',
     );
     this.name = 'DevMatrixAlreadyRunningError';
     this.code = 'DEV_MATRIX_ALREADY_RUNNING';
@@ -156,7 +155,7 @@ export function claimDevMatrixLock(repositoryRoot, product, ownerPid = process.p
     if (!previous) {
       throw new Error(
         `${product} 开发环境正在启动，或锁状态不完整。请稍后重试；` +
-          `若原终端已丢失，请执行 dev matrix 的 --stop 命令。`,
+          `若原终端已丢失，请执行 pnpm dev:stop。`,
       );
     }
     if (isRecordedOwnerAlive(previous)) {

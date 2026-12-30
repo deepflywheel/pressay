@@ -25,7 +25,7 @@ export function assertReleaseAcceptance(manifest, { root, artifacts }) {
     latest.report.candidate?.version !== manifest.version ||
     (manifest.previousHead && latest.report.candidate.previousHead !== manifest.previousHead)
   ) {
-    throw new Error('缺少当前候选最新的 pressay:verify:release 实际产物验收证据');
+    throw new Error('缺少当前候选最新的 verify:release 实际产物验收证据');
   }
   const report = latest.report;
   if (

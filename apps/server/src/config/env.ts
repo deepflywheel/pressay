@@ -73,7 +73,7 @@ const envSchema = z.object({
   HOST: z.string().default('127.0.0.1'),
 
   /**
-   * PostgreSQL connection string. Required for production; for non-production environments, it defaults to the local database of `pnpm run pressay:db:start`.
+   * PostgreSQL connection string. Required for production; for non-production environments, it defaults to the local database of `pnpm run db:start`.
    * When connecting to a database that is not local, it is necessary to include `sslmode=verify-full` and `sslrootcert`. See assertDatabaseTransport for details.
    */
   DATABASE_URL: z.string().min(1).optional(),
@@ -156,7 +156,7 @@ export type ServerEnv = z.infer<typeof envSchema> & {
  */
 const DEVELOPMENT_AUTH_SECRET = randomBytes(32).toString('hex');
 
-/** `pnpm run pressay:db:start` The local development library is started; the DATABASE_URL must be explicitly configured for production. */
+/** Local database started by `pnpm db:start`. Production requires an explicit DATABASE_URL. */
 const DEVELOPMENT_DATABASE_URL = 'postgres://pressay:pressay@127.0.0.1:5437/pressay';
 
 /** The local database operates without a network, does not require TLS; an empty host is considered local only when there is an explicit Unix socket path. */

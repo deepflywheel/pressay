@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 
 /**
  * Final product acceptance frozen candidate: Build from the release manifest
- * `pressay:verify:release` The candidate JSON that was read. The previous version is taken from the manifest, which records the activated version:
+ * `verify:release` The candidate JSON that was read. The previous version is taken from the manifest, which records the activated version:
  * Official installation package for the public version of Windows, checked against `.sha256` to ensure that the same directory cannot be overwritten;
  * The 'old lane' on macOS refers to upgrade test builds marked as the previous version, with updated sources pointing to the local machine. The 'new lane' represents the official ZIP and feed for this round.
  */
@@ -59,14 +59,14 @@ export function assertAcceptanceSigningInputs(scope, environment = process.env) 
   );
   if (missing.length)
     throw new Error(
-      `缺少发布签名环境 ${missing.join('、')}：请用产品命令 pressay:acceptance:candidate 生成冻结候选，` +
+      `缺少发布签名环境 ${missing.join('、')}：请用产品命令 acceptance:candidate 生成冻结候选，` +
         '由发布入口注入签名环境，不要直接执行 acceptance-candidate.mjs',
     );
 }
 
 /**
  * Android ships the website APK, its SHA-256 file and the feed. There is no install/upgrade lane:
- * the frozen candidate binds the three prepared files, and `pressay:verify:release` runs apksigner
+ * the frozen candidate binds the three prepared files, and `verify:release` runs apksigner
  * and aapt2 against the APK. Returns null when Android is out of scope.
  */
 export function androidCandidateInputs(m, androidPackageDir) {
@@ -372,14 +372,14 @@ export function acceptanceCandidatePath(root, manifestPath, m) {
 }
 
 async function main(manifestArg) {
-  if (!manifestArg) throw new Error('用法：pnpm run pressay:acceptance:candidate <manifest.json>');
+  if (!manifestArg) throw new Error('用法：pnpm run acceptance:candidate <manifest.json>');
   const { gitRoot, productRoot, readJSON } = await import('./state.mjs');
   const { clientTargets } = await import('../publish-release.mjs');
   const m = readJSON(path.resolve(manifestArg));
   const out = acceptanceCandidatePath(gitRoot, manifestArg, m);
   const acceptanceRoot = path.dirname(out);
   assertAcceptanceSigningInputs(m.scope);
-  const next = (out) => `下一步：pnpm run pressay:verify:release -- --candidate ${out}\n`;
+  const next = (out) => `下一步：pnpm run verify:release -- --candidate ${out}\n`;
   if (!m.scope?.macos && !m.scope?.windows) {
     const candidate = assembleServiceCandidate({
       root: gitRoot,

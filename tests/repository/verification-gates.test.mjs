@@ -163,8 +163,11 @@ test('产品 verify 拥有验收定义与全部显式门禁', () => {
 });
 
 test('公开桌面打包入口也必须先执行统一 preflight', () => {
-  for (const script of ['pressay:package:mac', 'pressay:package:win']) {
-    const action = script.slice('pressay:'.length);
+  for (const action of ['package:mac', 'package:win']) {
+    assert.equal(
+      pressayPackage.scripts[action],
+      'node scripts/runtime/run-local.mjs --script ' + action,
+    );
     assert.match(
       pressayPackage.dfLocalScripts[action],
       /^node scripts\/verification\/preflight\/run\.mjs --purpose release && /u,

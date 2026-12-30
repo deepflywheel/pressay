@@ -78,7 +78,7 @@ check 0 'pnpm run typecheck'
 check 0 'ls apps/desktop/e2e'
 # Enter the passenger plane through the passage or access door
 check 0 "./scripts/toolchain/scripts/e2e-vm/df-macos-e2e run x --build 'pnpm run build:e2e' -- npx playwright test"
-check 0 "pnpm run pressay:ops:e2e-vm run apps/desktop --build 'pnpm run build:e2e' -- npx playwright test"
+check 0 "pnpm run ops:e2e-vm run apps/desktop --build 'pnpm run build:e2e' -- npx playwright test"
 check 0 'pnpm run verify --gate e2e'
 check 0 'pnpm run verify --gate macos-update'
 check 0 'pnpm run verify --gate ios-host'

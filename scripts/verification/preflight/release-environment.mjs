@@ -202,7 +202,7 @@ export function localPortCheck({
 } = {}) {
   return {
     name: '本机开发栈端口空闲',
-    fix: '停掉占用端口的开发栈（pnpm run pressay:dev:stop，或结束列出的进程），再重跑发布验收。',
+    fix: '停掉占用端口的开发栈（pnpm run dev:stop，或结束列出的进程），再重跑发布验收。',
     run: async () => {
       const busy = [];
       for (const port of ports)

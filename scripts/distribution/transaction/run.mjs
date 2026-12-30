@@ -273,7 +273,7 @@ function releaseAcceptance(m) {
   return assertReleaseAcceptance(m, { root: gitRoot, artifacts });
 }
 /**
- * Complete door access evidence selection verification. Actual product acceptance (pressay:verify:release --candidate) is to rewrite the file with the same HEAD as designed.
+ * Complete door access evidence selection verification. Actual product acceptance (verify:release --candidate) is to rewrite the file with the same HEAD as designed.
  * Add frozen candidate summaries, product snapshots, and actual product steps; the local_verified phase only accepts this one rewrite and it should be pinned to the new summary.
  * Any other changes (other HEADs, unapproved changes, source code changes during acceptance, missing frozen candidate summaries), as well as any changes in subsequent stages, are still rejected.
  */
@@ -1062,7 +1062,7 @@ export async function runRelease(args) {
     positionals.length !== 2
   ) {
     throw new Error(
-      '用法：pressay:deploy init|prepare|run|resume|recover|status <manifest.json>；init 要求 --scope --authorization，含后端时另要求 --rehearsal，切换 DNS 前演练另给 --rehearse-site --rehearse-api；run 要求 --audio --command-audio；preflight --scope <范围> 或 preflight <manifest.json> 只做前置检查',
+      '用法：pnpm deploy:run init|prepare|run|resume|recover|status <manifest.json>；init 要求 --scope --authorization，含后端时另要求 --rehearsal，切换 DNS 前演练另给 --rehearse-site --rehearse-api；run 要求 --audio --command-audio；preflight --scope <范围> 或 preflight <manifest.json> 只做前置检查',
     );
   }
   if (action !== 'status') await configureSiteDeployment();

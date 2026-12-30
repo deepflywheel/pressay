@@ -24,7 +24,7 @@ export function normalizeProduct(value) {
 export function parseInvocation(argv) {
   const [action, productValue, ...flags] = argv;
   if (!ACTIONS.has(action)) {
-    fail('用法：pnpm run <product-id>:db:<start|stop|status|reset> [-- --yes]');
+    fail('用法：pnpm db:<start|stop|status|reset> [--yes]');
   }
   return {
     action,

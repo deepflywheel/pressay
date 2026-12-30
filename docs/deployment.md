@@ -23,7 +23,7 @@ For Bedrock, you can use an existing AWS SDK credential source or set `AWS_ACCES
 
 Run `pnpm run dev` in an interactive terminal. Desktop opens first. Use arrow keys or Tab to switch views. Keys `1`–`4` select Desktop, Server, Web and Admin. Use `5` for all output, `6` for likely errors and `7` for build and infrastructure tasks. An asterisk indicates that a service has emitted output. Error counts are based on matching log lines and do not indicate service health.
 
-Use `/` to filter the current view, Enter to keep the filter, Esc to clear it, Page Up and Page Down to review output, and End to resume live output. Narrow terminals keep the selected view and restore the sidebar when enlarged. Ctrl+C stops the session. The console leaves mouse selection to your terminal.
+Use `/` to filter the current view, Enter to keep the filter, Esc to clear it, Page Up and Page Down to review output, and End to resume live output. Narrow terminals keep the selected view and restore the sidebar when enlarged. Press Ctrl+C to stop the session or run `pnpm dev:stop` in another terminal in the same checkout. The console leaves mouse selection to your terminal.
 
 Desktop and All show the known macOS SetApplicationIsDaemon parameter error (−50) as a yellow warning with the original message. This exact diagnostic is excluded from Errors and its count.
 

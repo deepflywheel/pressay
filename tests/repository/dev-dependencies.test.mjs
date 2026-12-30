@@ -47,13 +47,19 @@ test('gate application launches only', () => {
     'dev:web',
     'dev:admin',
     'dev:mobile',
-    'ios:mobile',
-    'android:mobile',
+    'dev:mobile:ios',
+    'dev:mobile:android',
     'dev:infra',
   ]) {
     assert.equal(isDevLaunch(command), true, command);
   }
-  for (const command of ['dev:doctor', 'devlog:report', 'test:product', 'build:packages']) {
+  for (const command of [
+    'dev:doctor',
+    'dev:stop',
+    'devlog:report',
+    'test:product',
+    'build:packages',
+  ]) {
     assert.equal(isDevLaunch(command), false, command);
   }
 });
