@@ -353,3 +353,25 @@ describe.skipIf(!hasContractDocuments)(
     });
   },
 );
+
+it('keeps omitted words while ignoring an exact timed preview replay', async () => {
+  const { TranscriptCoverage } =
+    await import('../../harmony/entry/src/main/ets/generated/TranscriptCoverage.generated');
+  const c = new TranscriptCoverage(200);
+  c.transcript(true, '不要发', 1200, 200);
+  c.transcript(false, '不要发', 1200, 200);
+  expect(c.unsafe(false)).toBe(false);
+  c.transcript(false, '不要发', 2200, 1200);
+  expect(c.unsafe(false)).toBe(true);
+  for (const [preview, final] of [
+    ['去不去', '去'],
+    ['转账5000', '转账500'],
+    ['下午三点半', '下午三点'],
+    ['发给张三和李四', '发给张三'],
+  ] as const) {
+    const run = new TranscriptCoverage(200);
+    run.transcript(false, preview, 1200, 200);
+    run.transcript(true, final, 1200, 200);
+    expect(run.rejectionReason(false)).toBe('pending_preview');
+  }
+});

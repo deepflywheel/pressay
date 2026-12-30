@@ -46,6 +46,16 @@ export class TranscriptCoverage {
   private partialEnd = 0;
   private preview = '';
   private unresolved = false;
+  private lastFinal = '';
+  private lastStart = -1;
+  private lastEnd = 0;
+  get previewEvidence() {
+    return {
+      previewDeltaMs: Math.max(0, Math.round(this.partialEnd - this.stableEnd)),
+      previewShortened: this.shortened,
+    };
+  }
+  private shortened = false;
 
   constructor(private readonly leadingMs: number) {}
 
@@ -118,6 +128,17 @@ export class TranscriptCoverage {
     if (!/[\p{L}\p{N}]/u.test(text)) return;
     const end = endMs && Number.isFinite(endMs) ? endMs : 0;
     if (!final) {
+      // A duplicated event is already covered only with identical wording AND
+      // identical coordinates. Repeated words later in the recording still count.
+      if (
+        startMs !== undefined &&
+        startMs >= 0 &&
+        end > startMs &&
+        startMs === this.lastStart &&
+        end === this.lastEnd &&
+        text === this.lastFinal
+      )
+        return;
       this.previewStart = startMs !== undefined && startMs >= 0 && end > startMs ? startMs : -1;
       this.preview = text.trim();
       this.partialEnd = end;
@@ -129,6 +150,9 @@ export class TranscriptCoverage {
         startMs !== undefined && startMs >= 0 && startMs <= end ? startMs : this.stableEnd;
       if (end > start) this.spans.push({ start, end });
     }
+    this.lastFinal = text;
+    this.lastStart = startMs ?? -1;
+    this.lastEnd = end;
     this.stableUnits += text.trim().length;
     this.stableEnd = Math.max(this.stableEnd, end);
     // Preserve evidence even when the UI clears a whole preview for a shorter final.
@@ -147,14 +171,15 @@ export class TranscriptCoverage {
     ) {
       this.previews.push({ start: this.previewStart, end: this.partialEnd });
     }
+    this.shortened =
+      this.preview.startsWith(prefix) && /[\p{L}\p{N}]/u.test(this.preview.slice(prefix.length));
     this.unresolved =
       Boolean(
         !sameWords &&
         this.partialEnd &&
         end &&
         this.partialEnd > this.stableEnd + p.timestampSlackMs,
-      ) ||
-      (this.preview.startsWith(prefix) && /[\p{L}\p{N}]/u.test(this.preview.slice(prefix.length)));
+      ) || this.shortened;
     if (!this.unresolved) this.partialEnd = 0;
     this.preview = '';
   }

@@ -57,6 +57,25 @@ export const RUN_DIAGNOSTICS_SCHEMA = z.object({
   finishBudgetMs: ms.optional(),
   finishAtMs: ms.optional(),
   finishEndMs: ms.optional(),
+  coverageReason: z
+    .enum([
+      'internal_gap',
+      'pending_preview',
+      'missing_timing',
+      'voiced_tail',
+      'deadline_tail',
+      'receipt_mismatch',
+      'audio_mismatch',
+      'known_gap',
+      'stream_lost',
+      'buffer_overflow',
+    ])
+    .optional(),
+  gapMs: ms.optional(),
+  activeMs: ms.optional(),
+  previewDeltaMs: ms.optional(),
+  previewShortened: z.boolean().optional(),
+  recoveryMatched: z.boolean().optional(),
   incompleteReason: z
     .enum(['coverage', 'known_gap', 'deadline', 'backlog', 'disconnected', 'unknown'])
     .optional(),
@@ -78,12 +97,12 @@ export const diagnosticMs = (n: number): number =>
   Math.min(2147483647, Math.max(0, Math.round(n) || 0));
 
 const labels = new Set(
-  'soniox bailian elevenlabs realtime file partial none race quota manual incomplete backlog coverage known_gap deadline disconnected unknown unavailable succeeded empty timeout cancelled rejected error recording_empty recording_invalid superseded not_attempted finalized closed prepare grant connect stream finish request complete dns tls offline authentication rate_limited provider_unavailable invalid_audio invalid_response inserted copied failed delivered completed cancelled ticket alternate reconnect warm offline online file_prepare file_grant file_request file_complete file_ticket start dns tcp upgrade ready send response done http_error tls_error ENOTFOUND EAI_AGAIN ECONNREFUSED ECONNRESET ENETUNREACH EHOSTUNREACH ETIMEDOUT EPIPE unauthorized invalid_input create_unknown stop file_start file_end retry_start retry_end slow_notice retry_offered refinement_start refinement_end terminal finish_start finish_end'.split(
+  'internal_gap pending_preview missing_timing voiced_tail deadline_tail receipt_mismatch audio_mismatch known_gap stream_lost buffer_overflow soniox bailian elevenlabs realtime file partial none race quota manual incomplete backlog coverage known_gap deadline disconnected unknown unavailable succeeded empty timeout cancelled rejected error recording_empty recording_invalid superseded not_attempted finalized closed prepare grant connect stream finish request complete dns tls offline authentication rate_limited provider_unavailable invalid_audio invalid_response inserted copied failed delivered completed cancelled ticket alternate reconnect warm offline online file_prepare file_grant file_request file_complete file_ticket start dns tcp upgrade ready send response done http_error tls_error ENOTFOUND EAI_AGAIN ECONNREFUSED ECONNRESET ENETUNREACH EHOSTUNREACH ETIMEDOUT EPIPE unauthorized invalid_input create_unknown stop file_start file_end retry_start retry_end slow_notice retry_offered refinement_start refinement_end terminal finish_start finish_end'.split(
     ' ',
   ),
 );
 const safeLabel =
-  /^(kind|stage|error|outcome|provider|fileProvider|winner|result|reason|step|trigger|errorCategory|incompleteReason|event|status|realtimeAsrResult|fileAsrResult|fileAsrFailureStep|realtimeAsrFailureStep|asrFinishResult)$/;
+  /^(kind|stage|error|outcome|provider|fileProvider|winner|result|reason|step|trigger|errorCategory|coverageReason|incompleteReason|event|status|realtimeAsrResult|fileAsrResult|fileAsrFailureStep|realtimeAsrFailureStep|asrFinishResult)$/;
 const field = /^[a-z][a-zA-Z0-9]{0,47}$/;
 const forbidden =
   /text(?!Ms$)|password|secret|token|credential|authorization|cookie|header|email|address|url|path|body|message|clipboard|transcript|content|base64|prototype|constructor|payload|prompt|deviceId|account|apiKey|rawAudio/i;

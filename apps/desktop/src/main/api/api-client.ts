@@ -55,6 +55,8 @@ import {
   updateMyPreferencesContract,
   commandContract,
   dictionaryCandidatesContract,
+  type SpeechRunConfig,
+  SPEECH_FLOW_REFINE_TIMEOUT_MS,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
   API_ERROR_CODES,
   API_ERROR_STATUS,
@@ -596,11 +598,14 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       fileTaskId: string,
       fileTranscript: string,
       traceContext?: DevlogTraceContext,
+      fileConfig?: SpeechRunConfig,
+      signal?: AbortSignal,
     ) {
       return request<CreateSpeechRunResponse>(createSpeechRunContract, {
         token,
-        body: { requestId, fileTaskId, fileTranscript },
-        timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS,
+        ...(signal ? { signal } : {}),
+        body: { requestId, fileTaskId, fileTranscript, ...(fileConfig ? { fileConfig } : {}) },
+        timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS + (fileConfig ? SPEECH_FLOW_REFINE_TIMEOUT_MS : 0),
         traceContext,
       });
     },

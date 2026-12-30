@@ -270,6 +270,7 @@ export class VoiceRun {
     await this.recoverFile();
   }
   private fileRecoveryAttempted = false;
+  private readonly fileRefineAbort = new AbortController();
   private asrFinalized = false;
   private audioEncodingFailed = false;
   private asrWinner: 'realtime' | 'file' | null = null;
@@ -1076,7 +1077,17 @@ export class VoiceRun {
       this.speechStream !== stream
     )
       return;
-    if (result === 'finalized' && this.coverage.unsafe(false, this.segmentedPendingText)) {
+    const reason =
+      result === 'finalized'
+        ? this.coverage.rejectionReason(false, this.segmentedPendingText)
+        : null;
+    if (reason) {
+      this.asr.metrics.data.coverageReason = reason;
+      Object.assign(
+        this.asr.metrics.data,
+        this.coverage.gapEvidence,
+        reason === 'pending_preview' ? this.coverage.previewEvidence : {},
+      );
       this.rejectIncomplete();
       return;
     }
@@ -1487,6 +1498,7 @@ export class VoiceRun {
   async cancel(): Promise<void> {
     if (this.settled) return;
     this.settled = true;
+    this.fileRefineAbort.abort();
     if (this.pressaySocket?.readyState === WebSocket.OPEN) {
       try {
         this.pressaySocket.send(JSON.stringify({ type: 'cancel' }));
@@ -1784,6 +1796,10 @@ export class VoiceRun {
       this.asr.reportFile(this.asr.fileStep, 'succeeded');
       // A realtime ticket still pending is a grant timeout; a realtime branch already underway is superseded.
       this.asr.supersedeRealtime();
+      const realtime = this.rawTranscript();
+      if (realtime)
+        this.asr.metrics.data.recoveryMatched =
+          realtime.replace(/\s/gu, '') === text.replace(/\s/gu, '');
       this.asrWinner = 'file';
       this.segmentedFlow = false;
       this.closeConnections();
@@ -1800,14 +1816,22 @@ export class VoiceRun {
       this.bestTranscript = '';
       await recording.recover();
       if (this.settled) return;
+      this.asr.metrics.data.refinementStartMs = this.asr.metrics.elapsed();
       const ticket = await createFileVoiceRun(
         this.options.auth.session.accessToken,
         `${recording.id}-text`,
         recovered.taskId,
         text,
+        this.options.mode === 'command' ? undefined : this.config(),
+        this.fileRefineAbort.signal,
       );
       if (this.settled) return;
       this.currentRunId = ticket.runId;
+      if (ticket.fileResult) {
+        this.asrFinalized = true;
+        this.handleServerMessage(ticket.fileResult, ticket.runId);
+        return;
+      }
       const generation = ++this.connectionGeneration;
       await this.openPressaySocket(ticket.channelPath, ticket.ticket, ticket.runId, generation);
       if (this.settled || generation !== this.connectionGeneration) return;
@@ -2032,6 +2056,7 @@ export class VoiceRun {
   }
 
   private releaseResources(): void {
+    this.fileRefineAbort.abort();
     if (this.waitNotice) clearTimeout(this.waitNotice);
     if (this.automaticDeadline) clearTimeout(this.automaticDeadline);
     // The run settled: whatever realtime / finish / file step is still pending ends as cancelled.

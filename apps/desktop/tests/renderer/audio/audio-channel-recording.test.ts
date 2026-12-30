@@ -1015,6 +1015,51 @@ describe('桌面完整录音与文件恢复', () => {
     expect(events.onRecordingSeal).toHaveBeenCalledWith(true, 1600, 512000);
     channel.dispose();
   });
+  it.each([true, false])(
+    'inline file result survives stale realtime events and respects cancellation (%s)',
+    async (cancel) => {
+      const events = recordingCallbacks();
+      const result = {
+        type: 'refined',
+        refinedText: '不要转账五千。',
+        detectedLanguage: 'zh',
+        wordCount: 6,
+        quality: 'formatted',
+      } as const;
+      let release = () => {};
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const channel = new AudioChannel(null, {
+        ...events,
+        onFileRecoverySelected: async () => {
+          await pending;
+          return {
+            text: '不要转账五千',
+            ticket: { ...ticket(), speechProvider: null, fileResult: result },
+          };
+        },
+      } as AudioChannelCallbacks);
+      channel.confirmRecording();
+      const connected = channel.connect(ticket());
+      const original = await establish();
+      await connected;
+      frame(channel);
+      speech.finish.mockResolvedValueOnce('timeout');
+      channel.stop();
+      await vi.advanceTimersByTimeAsync(0);
+      if (cancel) channel.cancel();
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      original.onmessage?.({ data: JSON.stringify({ ...result, refinedText: 'stale' }) });
+      expect(events.onResult).toHaveBeenCalledTimes(cancel ? 0 : 1);
+      if (!cancel)
+        expect(events.onResult).toHaveBeenCalledWith(
+          expect.objectContaining({ refinedText: result.refinedText }),
+        );
+      channel.dispose();
+    },
+  );
   it('失败收尾用整段文件重建纯文字通道，旧文字和迟到终稿不重复交付', async () => {
     const events = recordingCallbacks();
     const channel = new AudioChannel(null, events as AudioChannelCallbacks);

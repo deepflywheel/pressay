@@ -1285,9 +1285,18 @@ export class ImeVoiceSession {
         this.sendFinal(final);
         break;
       }
-      case 'finalized':
+      case 'finalized': {
         if (!this.finishRequested) return this.fail('earlyEnd');
-        if (this.knownAudioGap || this.coverage.unsafe(false)) return this.truncate();
+        const reason = this.knownAudioGap ? 'known_gap' : this.coverage.rejectionReason(false);
+        if (reason) {
+          this.diagnostics.metrics.coverageReason = reason;
+          Object.assign(
+            this.diagnostics.metrics,
+            this.coverage.gapEvidence,
+            reason === 'pending_preview' ? this.coverage.previewEvidence : {},
+          );
+          return this.truncate();
+        }
         if (!this.sentFinalLength && this.fileAttempt !== null) {
           this.diagnostics.reportRealtime('finish', 'empty');
           this.dropRealtime();
@@ -1300,6 +1309,7 @@ export class ImeVoiceSession {
         this.claimRealtimeWin();
         this.sendStop();
         break;
+      }
       case 'failure':
         // The provider ended the session with an error message: the same as losing the stream.
         if (this.providerSocket) this.onProviderLost(this.providerSocket, 'error');
@@ -2274,7 +2284,11 @@ export class ImeVoiceSession {
       throw new FileAttemptError('empty');
     }
     // First ASR result wins: from here the file path owns the run and realtime is withdrawn.
+    const previous = this.rawTranscript();
     if (!this.claimFileWin(attempt)) throw new FileAttemptError('cancelled');
+    if (previous.trim())
+      this.diagnostics.metrics.recoveryMatched =
+        previous.replace(/\s/gu, '') === text.replace(/\s/gu, '');
     // Durable text before Complete: a lost report never causes another upload.
     recordings.update(auth.ownerId, id, {
       ...(text.trim() ? { recoveredText: text } : {}),
@@ -2298,6 +2312,7 @@ export class ImeVoiceSession {
     if (!text.trim()) return null;
     const durationMs = Math.max(0, (this.stoppedAt || Date.now()) - this.startedAt);
     try {
+      this.diagnostics.metrics.refinementStartMs = this.diagnostics.elapsed();
       const refined = await this.refineFileTranscript(taskId, text, auth.accessToken);
       return {
         text: refined.text,
@@ -2341,9 +2356,31 @@ export class ImeVoiceSession {
   }> {
     const ticket = await this.postJson(
       '/api/v1/speech/runs',
-      { requestId: `${taskId}-text`, fileTaskId: taskId, fileTranscript: transcript },
+      {
+        requestId: `${taskId}-text`,
+        fileTaskId: taskId,
+        fileTranscript: transcript,
+        ...(this.config.mode === 'dictation' ? { fileConfig: this.config } : {}),
+      },
       accessToken,
     );
+    const inline = ticket.fileResult as Record<string, unknown> | undefined;
+    if (
+      inline &&
+      inline.type === 'refined' &&
+      typeof inline.refinedText === 'string' &&
+      inline.refinedText.trim()
+    ) {
+      this.diagnostics.metrics.refinementEndMs = this.diagnostics.elapsed();
+      return {
+        text: inline.refinedText,
+        quality: String(inline.quality),
+        runId: String(ticket.runId),
+        wordCount: Number(inline.wordCount),
+        detectedLanguage:
+          typeof inline.detectedLanguage === 'string' ? inline.detectedLanguage : null,
+      };
+    }
     const channelPath = String(ticket.channelPath ?? '');
     const token = String(ticket.ticket ?? '');
     if (!channelPath || !token) throw new Error('ticket_unavailable');
@@ -2407,12 +2444,20 @@ export class ImeVoiceSession {
     });
   }
 
+  private cancelRefine: (() => void) | null = null;
   private async postJson(
     path: string,
     body: Record<string, unknown>,
     accessToken: string,
   ): Promise<Record<string, unknown>> {
     const request = http.createHttp();
+    let destroyed = false;
+    const cancel = () => {
+      if (destroyed) return;
+      destroyed = true;
+      request.destroy();
+    };
+    if (body.fileConfig) this.cancelRefine = cancel;
     try {
       const response = await request.request(`${API_BASE_URL}${path}`, {
         method: http.RequestMethod.POST,
@@ -2433,7 +2478,8 @@ export class ImeVoiceSession {
         throw new Error(`http_${response.responseCode}`);
       return JSON.parse(String(response.result)) as Record<string, unknown>;
     } finally {
-      request.destroy();
+      if (this.cancelRefine === cancel) this.cancelRefine = null;
+      cancel();
     }
   }
 
@@ -2445,6 +2491,8 @@ export class ImeVoiceSession {
 
   private close(): void {
     this.terminated = true;
+    this.cancelRefine?.();
+    this.cancelRefine = null;
     this.stopReconnecting();
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];

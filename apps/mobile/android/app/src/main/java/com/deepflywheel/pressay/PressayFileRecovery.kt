@@ -138,17 +138,24 @@ class PressayFileRecovery(private val context: Context) {
       if (current() && (response.isSuccessful || response.code == 404)) recordings.update(id, JSONObject().put("abandonRequested", false))
     }
   }
-  fun textTicket(manifest: JSONObject, current: () -> Boolean): JSONObject {
+  fun textTicket(id: String, manifest: JSONObject, config: JSONObject, timeout: Long, current: () -> Boolean): JSONObject {
     check(current())
     val auth = PressayAuthSnapshot.of(store.readObject(store.authFile))
-    val body = PressayWirePayloads.createFileSpeechRun(UUID.randomUUID().toString(), manifest.getString("taskId"), manifest.getString("recoveredText"))
+    val body = PressayWirePayloads.createFileSpeechRun("$id-text", manifest.getString("taskId"), manifest.getString("recoveredText"))
+    if (config.optString("mode") == "dictation") body.put("fileConfig", config)
     val request = Request.Builder().url("${PressayMobileRuntimeModule.apiBaseUrl(context)}/api/v1/speech/runs")
       .header("Authorization", "Bearer ${auth.accessToken}").post(body.toString().toRequestBody("application/json".toMediaType())).build()
-    return http.newCall(request).execute().use { response ->
-      check(current() && auth == PressayAuthSnapshot.of(store.readObject(store.authFile)))
-      if (!response.isSuccessful) throw Failure(PressayTicketFailureReader.read(response))
-      JSONObject(response.body?.string() ?: error("File ticket unavailable"))
-    }
+    val client = http.newBuilder().retryOnConnectionFailure(false).readTimeout(timeout, TimeUnit.MILLISECONDS).callTimeout(timeout, TimeUnit.MILLISECONDS).build()
+    val call = client.newCall(request)
+    calls[id] = call
+    try {
+      check(current())
+      return call.execute().use { response ->
+        check(current() && auth == PressayAuthSnapshot.of(store.readObject(store.authFile)))
+        if (!response.isSuccessful) throw Failure(PressayTicketFailureReader.read(response))
+        JSONObject(response.body?.string() ?: error("File ticket unavailable"))
+      }
+    } finally { calls.remove(id, call) }
   }
   class Failure(failure: PressayTicketFailureReader.Failure) : Exception("File recovery unavailable") {
     val action = failure.action

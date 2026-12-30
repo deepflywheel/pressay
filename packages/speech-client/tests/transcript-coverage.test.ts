@@ -196,3 +196,27 @@ it('does not count microphone lead-in as transcribed speech for a truncated pref
   c.transcript(true, 'last', 1900, 1300);
   expect(c.rejectionReason(false)).toBeNull();
 });
+
+it('ignores only the exact timed replay and keeps an existing pending preview', () => {
+  const c = new TranscriptCoverage(200);
+  c.transcript(true, '不要发', 1200, 200);
+  c.transcript(false, '不要发', 1200, 200);
+  expect(c.rejectionReason(false)).toBeNull();
+  c.transcript(false, '不要发', 2200, 1200);
+  expect(c.rejectionReason(false)).toBe('pending_preview');
+  c.transcript(false, '不要发', 1200, 200);
+  expect(c.rejectionReason(false)).toBe('pending_preview');
+});
+it.each([
+  ['去不去', '去'],
+  ['转账5000', '转账500'],
+  ['下午三点半', '下午三点'],
+  ['发给张三和李四', '发给张三'],
+  ['开会啊', '开会'],
+])('does not silently accept a shorter final for %s', (preview, final) => {
+  const c = new TranscriptCoverage(200);
+  c.transcript(false, preview, 1200, 200);
+  c.transcript(true, final, 1200, 200);
+  expect(c.rejectionReason(false)).toBe('pending_preview');
+  expect(c.previewEvidence).toEqual({ previewDeltaMs: 0, previewShortened: true });
+});

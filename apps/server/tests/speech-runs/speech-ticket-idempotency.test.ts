@@ -10,10 +10,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSpeechRunTicketLedgerForTests } from '../../src/data-access/speech-run-ticket.repository.js';
 import { resetServerEnvForTests } from '../../src/config/env.js';
+import type * as RecordUsageModule from '../../src/modules/metering/record-usage.js';
+import type * as DraftEngineModule from '../../src/modules/speech-runs/draft-engine.js';
 import type * as SharedGrantsModule from '../../src/modules/speech-runs/shared-grants.js';
 import { createMemorySpeechRunTicketLedger } from '../helpers/memory-stores.js';
 
 // Routing scenarios do not require database creation: Ticket exchange records are replaced with in-process proxies that run the same contract as PostgreSQL.
+const fileUsage = vi.hoisted(() => vi.fn(async (_input: unknown) => ({ recorded: true })));
+vi.mock('../../src/modules/metering/record-usage.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof RecordUsageModule>()),
+  recordOperationUsage: fileUsage,
+  recordCosts: vi.fn(async () => undefined),
+}));
+vi.mock('../../src/data-access/speech-run-timing.repository.js', () => ({
+  recordSpeechRunTiming: vi.fn(async () => undefined),
+}));
+vi.mock('../../src/data-access/context-key.repository.js', () => ({
+  accountPrivateKey: async () => null,
+}));
+vi.mock('../../src/modules/speech-runs/draft-engine.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof DraftEngineModule>()),
+  formatDraftRevision: vi.fn(
+    async (input: { formattedSnapshot: string; newRaw: string; system?: string }) => ({
+      formattedText: input.formattedSnapshot + input.newRaw + '。',
+      patch: [],
+      metrics: { modelMs: 1, attempts: 1 },
+      system: input.system ?? '',
+    }),
+  ),
+}));
 const ticketLedger = createMemorySpeechRunTicketLedger();
 __setSpeechRunTicketLedgerForTests(ticketLedger);
 
@@ -336,6 +361,62 @@ describe('文件恢复文字票据', () => {
       provider: 'elevenlabs',
       durationMs: 1_000,
     },
+  });
+  const fileConfig = {
+    mode: 'dictation',
+    outputLanguage: 'auto',
+    spokenLanguages: [],
+    vocabulary: [],
+  };
+  it('returns a single file draft and rejects a duplicate even after losing instance memory', async () => {
+    fileStatusMock.mockResolvedValue(succeeded());
+    fileUsage.mockClear();
+    const app = await buildApp();
+    const submit = () =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/speech/runs',
+        headers,
+        payload: { ...payload, fileConfig },
+      });
+    try {
+      const first = await submit();
+      expect(first.statusCode, first.body).toBe(200);
+      const issued = first.json();
+      expect(issued.fileResult).toMatchObject({
+        type: 'refined',
+        quality: 'formatted',
+        refinedText: payload.fileTranscript + '。',
+      });
+      expect(await ticketLedger.isRedeemable(issued.ticket)).toBe(false);
+      __resetSpeechRunStateForTests();
+      expect((await submit()).statusCode).toBe(409);
+      expect(fileUsage).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ asr: undefined, requestId: 'speech:' + issued.runId }),
+      );
+      expect(issuePressaySpeechGrantMock).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+  it('blocks revoked inline files before model use', async () => {
+    fileStatusMock.mockResolvedValue(succeeded());
+    canRefineMock.mockResolvedValue(false);
+    fileUsage.mockClear();
+    const app = await buildApp();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/v1/speech/runs',
+        headers,
+        payload: { ...payload, fileConfig },
+      });
+      expect(res.statusCode).toBe(401);
+      expect(res.body).not.toContain(payload.fileTranscript);
+      expect(fileUsage).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
   });
   it('冻结文件全文并回放同一票据，不签发实时 ASR 凭据', async () => {
     fileStatusMock.mockResolvedValue(succeeded());

@@ -1,3 +1,5 @@
+import { SPEECH_RUN_CONFIG_SCHEMA } from '../../common/speech.js';
+import { SPEECH_FLOW_REFINED_SCHEMA } from '../../realtime/speech-flow.js';
 import { z } from 'zod';
 import { speechClientGrantSchema } from '@deepflywheel/speech/client';
 import { withContractFieldInvariant } from '../../common/field-semantics.js';
@@ -42,6 +44,7 @@ export const CREATE_SPEECH_RUN_RESPONSE_SCHEMA = z.object({
   /** This is a dedicated path for this run, in the format of `/ws/speech/runs/<runId>`. */
   channelPath: z.string().min(1),
   providerGrant: speechClientGrantSchema.nullable(),
+  fileResult: SPEECH_FLOW_REFINED_SCHEMA.optional(),
   flow: z.literal('segmented').optional(),
 });
 
@@ -58,6 +61,7 @@ export const CREATE_SPEECH_RUN_REQUEST_SCHEMA = withContractFieldInvariant(
           continuationTicket: z.string().min(16).max(4096).optional(),
           /** Successfully cleaned file tasks that were not confirmed; only text organization channel is available for retrieval. */
           fileTaskId: z.guid().optional(),
+          fileConfig: SPEECH_RUN_CONFIG_SCHEMA.optional(),
           fileTranscript: z.string().min(1).max(20_000).optional(),
           /** Only idle warm-up statements; omitted to maintain independent issuance. The host app and IME do not share the same slot. */
           warmHolder: z.enum(['app', 'ime']).optional(),
@@ -78,6 +82,11 @@ export const CREATE_SPEECH_RUN_REQUEST_SCHEMA = withContractFieldInvariant(
     .refine(
       ({ body }) =>
         (!body.fallbackFromProviderId || (!body.warmHolder && !body.avoidProviderId)) &&
+        (!body.fileConfig ||
+          (body.fileTaskId &&
+            !body.fileConfig.flow &&
+            !body.fileConfig.resume &&
+            body.fileConfig.mode === 'dictation')) &&
         Boolean(body.fileTaskId) === (body.fileTranscript !== undefined) &&
         (!body.continuationTicket || (!body.warmHolder && !body.fileTaskId)) &&
         (!body.fileTaskId ||
