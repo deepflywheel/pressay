@@ -2305,12 +2305,6 @@ class VoiceRunController {
       const parsed = RUN_DIAGNOSTICS_SCHEMA.shape.coverageReason.safeParse(diagnostic.reason);
       if (parsed.success && parsed.data) {
         metrics.coverageReason = parsed.data;
-        if (diagnostic.gapMs !== undefined) metrics.gapMs = diagnostic.gapMs;
-        if (diagnostic.activeMs !== undefined) metrics.activeMs = diagnostic.activeMs;
-        if (diagnostic.previewDeltaMs !== undefined)
-          metrics.previewDeltaMs = diagnostic.previewDeltaMs;
-        if (diagnostic.previewShortened !== undefined)
-          metrics.previewShortened = diagnostic.previewShortened;
       }
       logger.event(diagnostic.action === 'fail' ? 'error' : 'warn', {
         ...common,
@@ -2318,9 +2312,6 @@ class VoiceRunController {
         durationMs: diagnostic.elapsedMs,
         attrs: {
           'voice.recovery_phase': diagnostic.stage,
-          ...(diagnostic.gapMs !== undefined
-            ? { 'voice.gap_ms': diagnostic.gapMs, 'voice.local_active_ms': diagnostic.activeMs }
-            : {}),
           'voice.failure_reason': diagnostic.reason,
           'voice.recovery_outcome': diagnostic.action,
           ...(diagnostic.provider ? { 'voice.provider': diagnostic.provider } : {}),
@@ -2345,15 +2336,6 @@ class VoiceRunController {
           'voice.result_source': diagnostic.source,
           'voice.result_quality': diagnostic.quality,
           'voice.coverage_state': diagnostic.coverage,
-          ...(diagnostic.comparison
-            ? {
-                'voice.is_previous_gap': diagnostic.comparison.previousGap,
-                'voice.is_previous_tail': diagnostic.comparison.previousTail,
-                'voice.is_rejected': diagnostic.comparison.rejected,
-                'voice.gap_start_ms': diagnostic.comparison.gapStartMs,
-                'voice.gap_end_ms': diagnostic.comparison.gapEndMs,
-              }
-            : {}),
           ...(diagnostic.recoveryDiff
             ? {
                 'voice.is_digits_changed': diagnostic.recoveryDiff.digitsChanged,

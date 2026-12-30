@@ -8,7 +8,6 @@ import {
   type SpeechStream,
 } from '@deepflywheel/speech/client';
 import {
-  TranscriptCoverage,
   transcriptMessage,
   VoiceRunLifetime,
   ProviderCooldown,
@@ -22,7 +21,6 @@ import {
   SPEECH_FALLBACK,
   SPEECH_TICKET,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
-  speechPendingAudioMs,
   speechFallbackDelayMs,
   speechRealtimeDeadlineMs,
   speechStopRoute,
@@ -276,7 +274,6 @@ export class VoiceRun {
   private asrWinner: 'realtime' | 'file' | null = null;
   private processedAudioMs = 0;
   private capturedSamples = 0;
-  private readonly coverage = new TranscriptCoverage(BOUNDARY_SILENCE.length / PCM_BYTES_PER_MS);
   private unsafeRealtime = false;
   private recordedSamples = 0;
   private stoppedAt: number | null = null;
@@ -703,6 +700,7 @@ export class VoiceRun {
     // The stream connection fails before receiving the first identification or progress message from the provider, with a maximum of one report.
     // The boundary is not the first frame: The cache audio is sent out when the stream starts. Rejection of credentials, exhaustion of quotas, and full concurrency often occur later than the first frame. Encoding failures are not connection failures.
     let providerResponded = false;
+    let receivedFinalCount = 0;
     let connectFailureReported = false;
     const noteConnectFailure = (error: unknown): void => {
       if (connectFailureReported || providerResponded || this.settled) return;
@@ -736,6 +734,7 @@ export class VoiceRun {
               providerResponded = true;
               if (!current()) return;
               this.asr.metrics.response();
+              receivedFinalCount++;
               this.sendTranscript(transcriptMessage('transcript_final', this.shiftTimeline(event)));
             },
             onError: (error) => {
@@ -752,7 +751,15 @@ export class VoiceRun {
                 summary.reason === 'finalized' ||
                 (summary.reason === 'finish_timeout' && this.segmentedFlow)
               ) {
-                if (!this.stopStarted || summary.audioBytes !== this.submittedAudioBytes) {
+                if (
+                  !this.stopStarted ||
+                  summary.audioBytes !== this.submittedAudioBytes ||
+                  summary.finalCount !== receivedFinalCount
+                ) {
+                  this.asr.metrics.data.coverageReason =
+                    summary.audioBytes !== this.submittedAudioBytes
+                      ? 'audio_mismatch'
+                      : 'receipt_mismatch';
                   this.rejectIncomplete();
                 }
                 return;
@@ -791,13 +798,6 @@ export class VoiceRun {
       | { type: 'asr_started' }
       | ({ type: 'transcript_partial' | 'transcript_final' } & RawFinal),
   ): void {
-    if (message.type !== 'asr_started')
-      this.coverage.transcript(
-        message.type === 'transcript_final',
-        message.text,
-        message.endMs,
-        message.startMs,
-      );
     if (this.segmentedFlow && message.type === 'transcript_partial') {
       this.segmentedPendingText = message.text;
       return;
@@ -1030,22 +1030,6 @@ export class VoiceRun {
     }
     this.stopStarted = true;
     this.asr.reportRealtime('finish');
-    if (
-      this.canRecoverFile() &&
-      this.speechStream.supportsAudioProgress &&
-      speechPendingAudioMs({
-        submittedSamples: this.capturedSamples,
-        processedAudioMs: this.processedAudioMs,
-        leadingSilenceSamples: this.sentLeadingBoundary ? BOUNDARY_SILENCE.byteLength / 2 : 0,
-        sampleRateHz: AUDIO_FORMAT.sampleRateHz,
-      }) >=
-        SPEECH_FALLBACK.maxPendingChunks * SPEECH_FALLBACK.chunkMs
-    ) {
-      // The provider is too far behind to finish within the realtime deadline: the file path takes over.
-      this.asr.reportRealtime('finish', 'timeout');
-      this.fail(new Error(SERVICE_FAILURE_MESSAGE));
-      return;
-    }
     const generation = this.connectionGeneration;
     const stream = this.speechStream;
     if (!stream.sendAudio(BOUNDARY_SILENCE)) {
@@ -1074,23 +1058,10 @@ export class VoiceRun {
       generation !== this.connectionGeneration ||
       this.settled ||
       this.asrWinner ||
+      this.unsafeRealtime ||
       this.speechStream !== stream
     )
       return;
-    const reason =
-      result === 'finalized'
-        ? this.coverage.rejectionReason(false, this.segmentedPendingText)
-        : null;
-    if (reason) {
-      this.asr.metrics.data.coverageReason = reason;
-      Object.assign(
-        this.asr.metrics.data,
-        this.coverage.gapEvidence,
-        reason === 'pending_preview' ? this.coverage.previewEvidence : {},
-      );
-      this.rejectIncomplete();
-      return;
-    }
     if (result === 'finalized' && !this.hasStableText() && this.filePending) {
       this.asr.reportRealtime('finish', 'empty');
       this.fileRecoveryRequired = true;
@@ -1529,7 +1500,6 @@ export class VoiceRun {
 
   private appendAudio(chunkBuffer: ArrayBuffer): void {
     const chunk = new Uint8Array(chunkBuffer);
-    this.coverage.audio(chunk);
     this.capturedSamples += chunk.byteLength / 2;
     if (this.captureDrain && this.capturedSamples >= this.captureDrain.samples)
       this.captureDrain.settle(true);

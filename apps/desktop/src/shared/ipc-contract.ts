@@ -454,11 +454,6 @@ export type VoiceRecoveryReason =
   | 'connect_failed'
   | 'send_rejected'
   | 'audio_mismatch'
-  | 'internal_gap'
-  | 'pending_preview'
-  | 'missing_timing'
-  | 'voiced_tail'
-  | 'deadline_tail'
   | 'receipt_mismatch'
   | 'known_gap'
   | 'stream_lost'
@@ -499,12 +494,8 @@ export type VoiceRuntimeDiagnostic =
   | { readonly event: 'file_asr_prepare_failed' }
   | {
       readonly event: 'recovery_decision';
-      readonly previewDeltaMs?: number;
-      readonly previewShortened?: boolean;
       readonly stage: 'capture' | 'connect' | 'asr_stream' | 'asr_finish' | 'refine' | 'reconnect';
       readonly reason: VoiceRecoveryReason;
-      readonly gapMs?: number;
-      readonly activeMs?: number;
       readonly action: 'reconnect' | 'truncate' | 'raw_recovery' | 'file_recovery' | 'fail';
       readonly provider?: SpeechProvider;
       readonly elapsedMs: number;
@@ -516,13 +507,6 @@ export type VoiceRuntimeDiagnostic =
   | {
       readonly event: 'result_ready';
       readonly recoveryMatched?: boolean;
-      readonly comparison?: {
-        readonly previousGap: boolean;
-        readonly previousTail: boolean;
-        readonly rejected: boolean;
-        readonly gapStartMs: number;
-        readonly gapEndMs: number;
-      };
       readonly recoveryDiff?: {
         readonly digitsChanged: boolean;
         readonly negationChanged: boolean;

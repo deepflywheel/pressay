@@ -222,7 +222,7 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
       expect(events.onRuntime).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'recovery_decision',
-          stage: kind === 'command' ? 'refine' : 'asr_finish',
+          stage: 'refine',
           action: 'fail',
         }),
       );

@@ -20,7 +20,6 @@
  * the account is switching mid-flight.
  */
 import { DICTIONARY_INJECTION_LIMIT } from '../generated/PressayDictionary.generated';
-import { TranscriptCoverage } from '../generated/TranscriptCoverage.generated';
 import audio from '@ohos.multimedia.audio';
 import bundleManager from '@ohos.bundle.bundleManager';
 import http from '@ohos.net.http';
@@ -36,7 +35,7 @@ import type { rcp } from '@kit.RemoteCommunicationKit';
 import {
   AsrDiagnostics,
   ProviderCooldown,
-  StreamProgress,
+  ProviderWrites,
   durationCueAt,
   fileRecoveryAllowed,
   grantFailureResult,
@@ -274,12 +273,10 @@ export class ImeVoiceSession {
   private everActive = false;
   /** PCM bytes (leading boundary included) the current provider stream accepted. */
   private streamSubmittedBytes = 0;
-  private progress = new StreamProgress();
   /** The ready provider stream dropped and a replacement is on its way. */
   private streamLost = false;
   /** A dropped stream took audio it may never have finalized: with file recovery allowed, the stop goes to the file. */
   private knownAudioGap = false;
-  private coverage = new TranscriptCoverage((BOUNDARY_SILENCE_BYTES * 1000) / (SAMPLE_RATE * 2));
   private reconnecting = false;
   private reconnectInFlight = false;
   private reconnectAttempt = 0;
@@ -309,6 +306,8 @@ export class ImeVoiceSession {
 
   private recorder: LocalRecorder | null = null;
   private capturedBytes = 0;
+  private sentSourceBytes = 0;
+  private providerWrites: ProviderWrites | null = null;
 
   /** Id of the local recording kept for this run, or '' when none. */
   get recordingId(): string {
@@ -807,7 +806,6 @@ export class ImeVoiceSession {
     // A heartbeat every 10 s of audio: shows in hilog that capture keeps running (e.g. with the screen locked).
     const before = Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES);
     if (this.capturedBytes === 0) this.localFirstSampleAt = firstSampleAt(Date.now(), bytes.length);
-    this.coverage.audio(bytes);
     this.capturedBytes += bytes.length;
     if (Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES) !== before)
       hilog.info(
@@ -875,10 +873,16 @@ export class ImeVoiceSession {
         this.sentAnyAudio = true;
         this.sendText({ type: 'asr_started' });
       }
+      this.sentSourceBytes += sourceBytes;
       offset += sourceBytes;
     }
     this.pending = this.pending.slice(offset);
     return true;
+  }
+
+  private sendProvider(data: string | ArrayBuffer): void {
+    const socket = this.providerSocket;
+    if (socket) this.providerWrites?.send(() => socket.send(data));
   }
 
   private sendAudio(pcm: Uint8Array): boolean {
@@ -888,7 +892,8 @@ export class ImeVoiceSession {
       pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength),
     );
     if (pages === null) return false;
-    if (pages.byteLength > 0) this.providerSocket?.send(pages);
+    if (!this.providerSocket) return false;
+    if (pages.byteLength > 0) this.sendProvider(pages);
     this.streamSubmittedBytes += pcm.byteLength;
     return true;
   }
@@ -1101,6 +1106,8 @@ export class ImeVoiceSession {
     };
     const socket = webSocket.createWebSocket();
     this.providerSocket = socket;
+    const writes = new ProviderWrites(() => this.onProviderLost(socket, 'error'));
+    this.providerWrites = writes;
     if (!this.initialFallbackAttempted && !this.reconnecting) {
       const halfBudgetMs = Math.max(
         0,
@@ -1123,21 +1130,25 @@ export class ImeVoiceSession {
     }
     socket.on('open', () => {
       if (this.providerSocket !== socket || !this.checkLogin()) return;
-      for (const message of adapter.openMessages(input)) socket.send(message);
+      for (const message of adapter.openMessages(input)) this.sendProvider(message);
       if (adapter.readyOnOpen) this.onProviderReady();
     });
     socket.on('message', (_error, data) => {
       if (this.providerSocket !== socket || typeof data !== 'string') return;
       try {
         for (const event of adapter.decode(JSON.parse(data) as Record<string, unknown>))
-          this.onProviderEvent(event);
+          if (event.kind === 'finalized' && this.finishRequested) {
+            writes.finalize(() => {
+              if (this.providerSocket === socket) this.onProviderEvent(event);
+            });
+          } else if (!writes.ended) this.onProviderEvent(event);
       } catch {
         this.fail('recognition');
       }
     });
     socket.on('error', () => this.onProviderLost(socket, 'error'));
     socket.on('close', () => {
-      if (!this.providerFinalized) this.onProviderLost(socket, 'closed');
+      if (!this.providerFinalized && !writes.ended) this.onProviderLost(socket, 'closed');
     });
     socket.connect(adapter.buildUrl(input), { header: adapter.headers(input) });
   }
@@ -1242,22 +1253,12 @@ export class ImeVoiceSession {
     switch (event.kind) {
       case 'audioProgress':
         this.diagnostics.metrics.processedAudioMs = Math.round(event.processedAudioMs);
-        this.progress.update(
-          event.processedAudioMs,
-          (this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2),
-        );
         break;
       case 'ready':
         this.onProviderReady();
         break;
       case 'transcript': {
         this.diagnostics.text(this.startedAt);
-        this.coverage.transcript(
-          event.isFinal,
-          event.text,
-          event.endMs === undefined ? undefined : event.endMs + this.streamOffsetMs,
-          event.startMs === undefined ? undefined : event.startMs + this.streamOffsetMs,
-        );
         if (!event.isFinal) {
           if (this.segmented) {
             this.pendingSegment = event.text;
@@ -1287,14 +1288,14 @@ export class ImeVoiceSession {
       }
       case 'finalized': {
         if (!this.finishRequested) return this.fail('earlyEnd');
-        const reason = this.knownAudioGap ? 'known_gap' : this.coverage.rejectionReason(false);
-        if (reason) {
-          this.diagnostics.metrics.coverageReason = reason;
-          Object.assign(
-            this.diagnostics.metrics,
-            this.coverage.gapEvidence,
-            reason === 'pending_preview' ? this.coverage.previewEvidence : {},
-          );
+        if (
+          this.knownAudioGap ||
+          this.pending.length !== 0 ||
+          this.sentSourceBytes !== this.capturedBytes
+        ) {
+          this.diagnostics.metrics.coverageReason = this.knownAudioGap
+            ? 'known_gap'
+            : 'audio_mismatch';
           return this.truncate();
         }
         if (!this.sentFinalLength && this.fileAttempt !== null) {
@@ -1354,21 +1355,10 @@ export class ImeVoiceSession {
     this.finishRequested = true;
     this.diagnostics.reportRealtime('finish');
     if (!this.drain(true)) return this.fail('send');
-    if (
-      this.canRecoverFile() &&
-      this.progress.behind(
-        this.adapter!.providerId,
-        (this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2),
-        (BOUNDARY_SILENCE_BYTES * 1000) / (SAMPLE_RATE * 2),
-      )
-    ) {
-      this.diagnostics.reportRealtime('finish', 'timeout');
-      return this.fail(STREAM_LOST_MESSAGE);
-    }
     const tail = codec.finish(this.encoder!);
     if (tail === null) return this.fail('encode', 'error', 'audio_encoding_failed');
-    if (tail.byteLength > 0) this.providerSocket?.send(tail);
-    for (const message of this.adapter!.finishMessages()) this.providerSocket?.send(message);
+    if (tail.byteLength > 0) this.sendProvider(tail);
+    for (const message of this.adapter!.finishMessages()) this.sendProvider(message);
     // asrFinishWaitMs counts from the provider finish until this attempt ends.
     const submitted = Math.round((this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2));
     this.diagnostics.metrics.submittedAudioMs = submitted;
@@ -1577,7 +1567,6 @@ export class ImeVoiceSession {
     this.active = false;
     this.streamOffsetMs += (this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2);
     this.streamSubmittedBytes = 0;
-    this.progress = new StreamProgress();
     socket?.close().catch(() => undefined);
   }
 

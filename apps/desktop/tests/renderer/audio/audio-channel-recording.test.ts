@@ -176,13 +176,24 @@ describe('桌面完整录音与文件恢复', () => {
       });
     channel.stop();
     await vi.advanceTimersByTimeAsync(delay);
-    const safe = kind === '回执完整' || kind === '静音' || kind === '补齐';
+    const safe = !['截止', '事件乱序', '漏事件', '字节不符'].includes(kind);
     expect(events.onRecordingFrame).toHaveBeenCalledTimes(406);
-    expect(events.onFileRecovery).toHaveBeenCalledTimes(safe ? 0 : 1);
+    expect(events.onFileRecovery).toHaveBeenCalledTimes(safe && kind !== '竞速' ? 0 : 1);
     expect(socket.sent.filter((v) => JSON.parse(String(v)).type === 'stop')).toHaveLength(
       safe ? 1 : 0,
     );
     expect(events.onResult).not.toHaveBeenCalled();
+    if (safe) {
+      const text = socket.sent
+        .map((v) => JSON.parse(String(v)))
+        .filter((m) => m.type === 'transcript_final')
+        .map((m) => m.text)
+        .join('');
+      expect(text).toBe(
+        '就是这个同事他去设置 Mac' +
+          (kind === '补齐' ? 'mini 的时候有什么重要准备工作没有完成吗？' : ''),
+      );
+    }
     if (!safe)
       expect(events.onRuntime).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -203,6 +214,7 @@ describe('桌面完整录音与文件恢复', () => {
     frame(channel);
     speech.emit({ runId: 'run-1', type: 'final', text: '前半段' });
     speech.emit({ runId: 'run-1', type: 'partial', text: '后半段' });
+    speech.finish.mockResolvedValueOnce('timeout');
     channel.stop();
     await vi.advanceTimersByTimeAsync(0);
     expect(events.onError).not.toHaveBeenCalled();
@@ -724,8 +736,9 @@ describe('桌面完整录音与文件恢复', () => {
     }
     channel.dispose();
   });
-  it.each([0, 1, 2, 3])('停止时落后 %i × 3000ms，满 6000ms 立即转文件', async (gap) => {
+  it.each([0, 1, 2, 3])('停止时落后 %i × 3000ms，仅在 1 秒后发起竞速', async (gap) => {
     const events = recordingCallbacks();
+    events.onFileRecovery.mockImplementation(() => new Promise(() => {}));
     const channel = new AudioChannel(null, events as AudioChannelCallbacks);
     speech.open.mockResolvedValueOnce({ supportsAudioProgress: true });
     speech.finish.mockImplementationOnce(() => new Promise(() => {}));
@@ -747,61 +760,51 @@ describe('桌面完整录音与文件恢复', () => {
     channel.stop();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(events.onFileRecovery).toHaveBeenCalledTimes(gap >= 2 ? 1 : 0);
-    expect(
-      events.onRuntime.mock.calls.filter(([event]) => event.event === 'file_asr_started'),
-    ).toHaveLength(gap >= 2 ? 1 : 0);
-    expect(speech.finish).toHaveBeenCalledTimes(gap >= 2 ? 0 : 1);
-    if (gap >= 2) {
-      expect(speech.abort).toHaveBeenCalled();
-      expect(events.onRuntime).toHaveBeenCalledWith({
-        event: 'file_asr_started',
-        trigger: 'lag',
-        pendingMs: gap * 3000,
-      });
-    }
+    expect(speech.finish).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(events.onFileRecovery).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events.onFileRecovery).toHaveBeenCalledOnce();
+    expect(speech.abort).not.toHaveBeenCalled();
     channel.dispose();
   });
   it.each([
-    [3_200, 0, false],
-    [64_000, 2_000 - 1 / 16, false],
-    [64_000, 2_000, false],
-    [32_320, 2_000 - 1 / 16, false],
-    [32_320, 2_000, false],
-    [32_320, 2_020, false],
-    [65_536, 3_800, false],
-    [38_080, 1_960, false],
-    [98_880, 5_920, false],
-    [96_000, 2_000 + 1 / 16, false],
-    [96_000, 2_000, false],
-    [96_000, 2_000 - 1 / 16, false],
-    [144_000, 3_000 + 1 / 16, false],
-    [144_000, 3_000, true],
-    [144_000, 3_000 - 1 / 16, true],
-  ])(
-    'pressay-rf-2026-10-30-1：%i 个样本、真实进度 %f ms，立即转文件=%s',
-    async (samples, processedMs, fallback) => {
-      const events = recordingCallbacks();
-      const channel = new AudioChannel(null, events as AudioChannelCallbacks);
-      speech.open.mockResolvedValueOnce({ supportsAudioProgress: true });
-      speech.finish.mockImplementationOnce(() => new Promise(() => {}));
-      channel.confirmRecording();
-      const connecting = channel.connect(ticket());
-      await establish();
-      await connecting;
-      for (let remaining = samples; remaining > 0; remaining -= 320) {
-        frame(channel, Math.min(remaining, 320));
-        await events.onRecordingFrame.mock.results.at(-1)?.value;
-      }
-      speech.emit({ runId: 'run-1', type: 'audio_progress', processedAudioMs: 200 + processedMs });
-      channel.stop();
-      await vi.advanceTimersByTimeAsync(0);
+    [3_200, 0],
+    [64_000, 2_000 - 1 / 16],
+    [64_000, 2_000],
+    [32_320, 2_000 - 1 / 16],
+    [32_320, 2_000],
+    [32_320, 2_020],
+    [65_536, 3_800],
+    [38_080, 1_960],
+    [98_880, 5_920],
+    [96_000, 2_000 + 1 / 16],
+    [96_000, 2_000],
+    [96_000, 2_000 - 1 / 16],
+    [144_000, 3_000 + 1 / 16],
+    [144_000, 3_000],
+    [144_000, 3_000 - 1 / 16],
+  ])('%i 个样本、进度 %f ms 不提前切换', async (samples, processedMs) => {
+    const events = recordingCallbacks();
+    const channel = new AudioChannel(null, events as AudioChannelCallbacks);
+    speech.open.mockResolvedValueOnce({ supportsAudioProgress: true });
+    speech.finish.mockImplementationOnce(() => new Promise(() => {}));
+    channel.confirmRecording();
+    const connecting = channel.connect(ticket());
+    await establish();
+    await connecting;
+    for (let remaining = samples; remaining > 0; remaining -= 320) {
+      frame(channel, Math.min(remaining, 320));
+      await events.onRecordingFrame.mock.results.at(-1)?.value;
+    }
+    speech.emit({ runId: 'run-1', type: 'audio_progress', processedAudioMs: 200 + processedMs });
+    channel.stop();
+    await vi.advanceTimersByTimeAsync(0);
 
-      expect(events.onFileRecovery).toHaveBeenCalledTimes(fallback ? 1 : 0);
-      expect(speech.finish).toHaveBeenCalledTimes(fallback ? 0 : 1);
-      channel.dispose();
-    },
-  );
+    expect(events.onFileRecovery).toHaveBeenCalledTimes(0);
+    expect(speech.finish).toHaveBeenCalledTimes(1);
+    channel.dispose();
+  });
   it.each(['文件', '实时'] as const)(
     '文件竞速期间文字通道断开且接续超时，仍等待%s识别成功并只交付一次',
     async (winner) => {

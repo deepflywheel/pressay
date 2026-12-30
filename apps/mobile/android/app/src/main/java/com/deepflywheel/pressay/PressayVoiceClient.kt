@@ -217,7 +217,6 @@ class PressayVoiceClient(
   @Volatile private var segmentedFlow = false
   private var segmentedSnapshot: PressaySegmentedSnapshot? = null
   private var segmentedAsrPartial = ""
-  private var coverage = PressayTranscriptCoverage(BOUNDARY_SILENCE_BYTES * 1000.0 / PCM_BYTES_PER_SECOND)
 
   @Volatile private var unsafeRealtime = false
   private var segmentedDeadlineReached = false
@@ -533,7 +532,6 @@ class PressayVoiceClient(
     segmentedFlow = false
     segmentedSnapshot = null
     segmentedAsrPartial = ""
-    coverage = PressayTranscriptCoverage(BOUNDARY_SILENCE_BYTES * 1000.0 / PCM_BYTES_PER_SECOND)
     unsafeRealtime = false
     segmentedDeadlineReached = false
     recordingStoppedSent = false
@@ -1209,7 +1207,6 @@ class PressayVoiceClient(
     val offsetMs = kotlin.math.round(previousStreamsAudioBytes * 1000.0 / PCM_BYTES_PER_SECOND)
     val startMs = if (segmentedFlow) event.startMs?.plus(offsetMs) else null
     val endMs = if (segmentedFlow) event.endMs?.plus(offsetMs) else null
-    synchronized(audioLock) { coverage.transcript(event.isFinal, event.text, event.endMs?.plus(offsetMs), event.startMs?.plus(offsetMs)) }
     if (event.isFinal) rawHistory.add(event.text, event.language, startMs, endMs)
     if (segmentedFlow) {
       segmentedAsrPartial = if (event.isFinal) "" else event.text
@@ -1323,7 +1320,6 @@ class PressayVoiceClient(
                   overflow = true
                 } else {
                   preReadyAudio.write(buffer, 0, keptCount)
-                  coverage.audio(buffer, keptCount)
                   capturedAudioBytes += keptCount
                   drain = connectionsReady
                 }
@@ -1577,20 +1573,6 @@ class PressayVoiceClient(
       fail(serviceFailureMessage())
       return
     }
-    val pendingAudioMs = synchronized(audioLock) {
-      PressaySpeechFallbackPolicy.pendingAudioMs(
-        sentAudioBytes / 2,
-        processedAudioMs,
-        if (sentLeadingBoundary) BOUNDARY_SILENCE_BYTES / 2L else 0L,
-        SAMPLE_RATE
-      )
-    }
-    if (canRecoverFile() && currentAdapter?.supportsAudioProgress == true &&
-      pendingAudioMs >= PressaySpeechFallback.MAX_PENDING_CHUNKS * PressaySpeechFallback.CHUNK_MS
-    ) {
-      fail(serviceFailureMessage())
-      return
-    }
     val generation = connectionGeneration
     val socket = providerSocket
     // The realtime finish is issued from here on: its wait lasts until finalized, closed, timed out, failed or withdrawn.
@@ -1644,12 +1626,9 @@ class PressayVoiceClient(
     val inputComplete = synchronized(audioLock) {
       inputSealed && preReadyAudio.size() == 0 && capturedAudioBytes == sentAudioBytes
     }
-    if (!finishRequested || !inputComplete || knownAudioGap || synchronized(audioLock) { coverage.unsafe(false) }) {
-      asrDiagnostics.coverage(when {
-        !finishRequested || !inputComplete -> mapOf("coverageReason" to "audio_mismatch")
-        knownAudioGap -> mapOf("coverageReason" to "known_gap")
-        else -> synchronized(audioLock) { coverage.evidence.toMap() }
-      })
+    if (!finishRequested || !inputComplete || knownAudioGap) {
+      val reason = if (!finishRequested || !inputComplete) "audio_mismatch" else "known_gap"
+      asrDiagnostics.coverage(mapOf("coverageReason" to reason))
       if (!finishRequested || !inputComplete) currentProvider?.let(::noteProviderFailure)
       rejectIncomplete()
       return
