@@ -377,7 +377,9 @@ export function plan({
     // The outer development entry never accepts release flags. Forward the
     // plan only to the product checks, without changing PR or gate selection.
     const requested =
-      process.platform === 'win32'
+      process.platform === 'win32' ||
+      (process.env.DF_PRESSAY_RELEASE_BACKEND === '1' &&
+        process.env.DF_PRESSAY_RELEASE_CHECKS === 'none')
         ? parsePressayReleasePlatforms(process.env.DF_PRESSAY_RELEASE_CHECKS)
         : null;
     const check = fromGate(

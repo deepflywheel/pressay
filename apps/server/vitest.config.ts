@@ -2,6 +2,10 @@ import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 import { pressayCoverage } from '../../scripts/toolchain/scripts/vitest-coverage.mjs';
 
+// Offline tests use synthetic credentials. An inherited SSO profile can override them.
+delete process.env.AWS_PROFILE;
+delete process.env.AWS_DEFAULT_PROFILE;
+
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts', 'scripts/prompt-test/*.test.ts'],
