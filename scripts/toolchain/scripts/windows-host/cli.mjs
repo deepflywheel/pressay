@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Manual entry point for the Windows execution environment (root command pressay:ops:windows-host).
+ * Manual entry point for the Windows execution environment (root command ops:windows-host).
  *
  *   doctor [--interactive]                       A readiness check that is same origin as preflight
  *   exec [--interactive] [--cwd <remote_directory>] [--timeout <seconds>] [--file <local.ps1>] [--] <PowerShell...>
@@ -71,10 +71,10 @@ function assertGuestPath(value, label) {
 function usage() {
   return [
     '用法：',
-    '  pressay:ops:windows-host -- doctor [--interactive]',
-    '  pressay:ops:windows-host -- exec [--interactive] [--cwd <远程目录>] [--timeout <秒>] [--file <本地 .ps1>] [--] <PowerShell...>',
-    '  pressay:ops:windows-host -- push <本地路径> <远程路径>',
-    '  pressay:ops:windows-host -- pull <远程路径> <本地路径>',
+    '  pnpm ops:windows-host doctor [--interactive]',
+    '  pnpm ops:windows-host exec [--interactive] [--cwd <远程目录>] [--timeout <秒>] [--file <本地 .ps1>] [--] <PowerShell...>',
+    '  pnpm ops:windows-host push <本地路径> <远程路径>',
+    '  pnpm ops:windows-host pull <远程路径> <本地路径>',
   ].join('\n');
 }
 

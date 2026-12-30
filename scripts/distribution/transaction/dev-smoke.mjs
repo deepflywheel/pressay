@@ -48,7 +48,7 @@ export async function assertPortsFree(ports = devSmokePorts) {
   }
   if (busy.length)
     throw new Error(
-      `dev 冒烟需要的端口已被占用（${busy.join('、')}）；先停止本机 dev 栈（pnpm run pressay:dev:stop）`,
+      `dev 冒烟需要的端口已被占用（${busy.join('、')}）；先停止本机 dev 栈（pnpm run dev:stop）`,
     );
 }
 

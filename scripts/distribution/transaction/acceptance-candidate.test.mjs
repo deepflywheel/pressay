@@ -327,7 +327,7 @@ test('桌面候选缺签名环境时在下载与构建前立即失败，并指�
         { macos: true, windows: true },
         { ...complete, APPLE_TEAM_ID: ' ' },
       ),
-    /APPLE_TEAM_ID.*pressay:acceptance:candidate/u,
+    /APPLE_TEAM_ID.*acceptance:candidate/u,
   );
   // Service-only candidates neither sign nor build desktop packages.
   assert.doesNotThrow(() => assertAcceptanceSigningInputs({ backend: true, web: true }, {}));
@@ -336,10 +336,6 @@ test('桌面候选缺签名环境时在下载与构建前立即失败，并指�
 test('冻结候选有正式产品命令入口，指向本脚本', () => {
   const manifest = JSON.parse(
     readFileSync(path.join(import.meta.dirname, '../../../package.json'), 'utf8'),
-  );
-  assert.equal(
-    manifest.scripts['pressay:acceptance:candidate'],
-    'node ./scripts/runtime/product-command.mjs acceptance:candidate',
   );
   assert.equal(
     manifest.scripts['acceptance:candidate'],

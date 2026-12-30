@@ -63,8 +63,8 @@ for key in ("cwd", "working_directory", "workdir"):
 [[ "${DF_E2E_ALLOW_HOST:-}" == "1" ]] && exit 0
 
 # Those that have already passed through the df-macos-e2e channel, proceed (the channel command line will include words like playwright):
-# Script path in the warehouse, or root command pressay:ops:e2e-vm.
-if grep -Eq <<< "$CMD" '(^|[;&|]|\s)([[:alnum:]/._~-]*/)?df-macos-e2e(\s|$)|(^|\s)pressay:ops:e2e-vm(\s|$)'; then
+# Script path in the warehouse, or root command ops:e2e-vm.
+if grep -Eq <<< "$CMD" '(^|[;&|]|\s)([[:alnum:]/._~-]*/)?df-macos-e2e(\s|$)|(^|\s)ops:e2e-vm(\s|$)'; then
   exit 0
 fi
 
@@ -180,13 +180,13 @@ cat >&2 <<'MSG'
   - Web 与浏览器插件的 E2E 不动会话，直接在 host 跑，本钩子不拦；
   - 桌面 App 走门禁入口 pnpm run verify --gate e2e（自动进 Tart 客机；没有客机的机器回退宿主并明说）；
     人工迭代用仓库内通道（它会自动确保 VM 存在并运行，不需要人接管）：
-      pnpm run pressay:ops:e2e-vm run <目录> --build '<host 编译命令>' -- <VM 内要跑的命令>
+      pnpm run ops:e2e-vm run <目录> --build '<host 编译命令>' -- <VM 内要跑的命令>
     Pressay 桌面：
-      pnpm run pressay:ops:e2e-vm run apps/desktop --build 'pnpm run build:e2e' -- npx playwright test
+      pnpm run ops:e2e-vm run apps/desktop --build 'pnpm run build:e2e' -- npx playwright test
   - iOS/Android 走仓库自己的宿主模拟器门禁（verify --gate ios-host 等），不直接调 xcodebuild test。
   - 递归执行（pnpm -r、无 --filter 的 turbo run）看不出目标，请指明 --dir 或 --filter。
 
-其他命令：pnpm run pressay:ops:e2e-vm status | up | reset | shell | doctor
+其他命令：pnpm run ops:e2e-vm status | up | reset | shell | doctor
 单元测试、typecheck、lint、build 不受此限，继续在 host 上跑。
 MSG
 exit 2

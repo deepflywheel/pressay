@@ -36,7 +36,7 @@ Install Git, Node.js 26.14.0 or later, pnpm 11.29.0, Python 3, Make, and Docker 
 3. **Build and launch Pressay Dev.** Confirm that `adb devices` lists your emulator. The build compiles native dependencies on its first run.
 
    ```sh
-   pnpm run android:mobile -- --no-packager
+   pnpm run dev:mobile:android -- --no-packager
    ```
 
 ## Connect to the API
@@ -47,7 +47,7 @@ If the app cannot load JavaScript, check Metro on port `8081` from the same chec
 
 ## Physical device
 
-Connect the device over USB with USB debugging enabled and confirm that `adb devices` lists it. `pnpm run android:mobile` maps the API port with `adb reverse tcp:10040 tcp:10040`, and the Debug app reaches the API at `http://127.0.0.1:10040` on the device. The React Native CLI maps Metro's port.
+Connect the device over USB with USB debugging enabled and confirm that `adb devices` lists it. `pnpm run dev:mobile:android` maps the API port with `adb reverse tcp:10040 tcp:10040`, and the Debug app reaches the API at `http://127.0.0.1:10040` on the device. The React Native CLI maps Metro's port.
 
 When you build in WSL and the device is attached to Windows, WSL does not see the device. Build the APK in WSL from `apps/mobile/android` with `./gradlew :app:assembleDebug`, then use the Windows `adb` to install it with `adb install -r` and to set `adb reverse tcp:8081 tcp:8081` and `adb reverse tcp:10040 tcp:10040`. If a port is already taken on the host, run Metro or the API on another port and map the device's default port to it, for example `adb reverse tcp:8081 tcp:8082`.
 

@@ -5,9 +5,7 @@ import path from 'node:path';
 
 export function isDevLaunch(script = '') {
   return (
-    script === 'dev' ||
-    (script.startsWith('dev:') && script !== 'dev:doctor') ||
-    ['ios:mobile', 'android:mobile'].includes(script)
+    script === 'dev' || (script.startsWith('dev:') && !['dev:doctor', 'dev:stop'].includes(script))
   );
 }
 

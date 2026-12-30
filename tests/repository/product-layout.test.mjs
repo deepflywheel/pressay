@@ -9,6 +9,10 @@ import {
   databaseIdentity,
   databaseEnvironment,
 } from '../../scripts/development/development-database.mjs';
+import {
+  assertResetConfirmed,
+  parseInvocation,
+} from '../../scripts/toolchain/scripts/dev-postgres.mjs';
 import { assertOwnedDatabase } from '../../scripts/repository/database.mjs';
 import {
   assertComponentInput,
@@ -29,15 +33,38 @@ import { DEFAULT_COMMAND } from '../../scripts/repository/host-run.mjs';
 const root = path.resolve(codeRoot);
 const artifacts = path.resolve(codeRoot, 'artifacts');
 const manifest = JSON.parse(fs.readFileSync(path.join(codeRoot, 'package.json')));
-test('仓库根的 Pressay 转发使用产品启动器和已登记命令', () => {
-  const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json')));
-  const launchers = new Set(['install', 'matrix:dev']);
+test('Root commands use unprefixed names and registered local scripts', () => {
+  const { scripts, dfLocalScripts } = manifest;
   for (const [name, command] of Object.entries(scripts)) {
-    if (!name.startsWith('pressay:') || !command.startsWith('node ')) continue;
-    const [, launcher, action] = command.split(' ');
-    assert.equal(launcher, './scripts/runtime/product-command.mjs', name);
-    assert.ok(fs.existsSync(path.resolve(root, launcher)), name);
-    assert.ok(launchers.has(action) || Object.hasOwn(manifest.scripts, action), name);
+    assert.ok(!name.startsWith(manifest.name + ':'), name);
+    assert.ok(!['install', 'setup', 'doctor', 'deploy'].includes(name), name);
+    const local = /run-local\.mjs (?:--strip-arg-separator )?--script (\S+)$/u.exec(command);
+    if (local) {
+      assert.equal(local[1], name);
+      assert.ok(Object.hasOwn(dfLocalScripts, name), name);
+    }
+  }
+  const launcher = 'node scripts/runtime/product-command.mjs ';
+  assert.equal(scripts['deps:install'], launcher + 'install');
+  assert.equal(scripts.dev, launcher + 'matrix:dev');
+  assert.equal(scripts['dev:stream'], launcher + 'matrix:dev --stream');
+  assert.equal(scripts['dev:stop'], launcher + 'matrix:dev --stop');
+  for (const name of ['deploy:run', 'dev:mobile:ios', 'dev:mobile:android'])
+    assert.equal(scripts[name], 'node scripts/runtime/run-local.mjs --script ' + name);
+});
+
+test('Development sessions load the server environment and run the worker without re-entering pnpm dev', () => {
+  const plan = loadProductCapability('pressay', 'dev');
+  for (const stream of [false, true]) {
+    const script = stream ? 'dev:stream' : 'dev';
+    assert.ok(Object.hasOwn(manifest.dfLocalScripts, script));
+    assert.deepEqual(plan({ withEnv: (...args) => args }, { stream }), [
+      [
+        'pressay',
+        'server',
+        [process.execPath, 'scripts/runtime/run-local.mjs', '--script', script],
+      ],
+    ]);
   }
 });
 
@@ -185,6 +212,13 @@ test('产品 exec 在产品目录执行并以调用目录解析相对 Turbo 覆�
   assert.equal(actual.cwd, path.resolve(codeRoot));
   assert.equal(actual.cache, path.join(root, 'relative-cache'));
   assert.ok(actual.tmp.startsWith(artifacts + path.sep));
+});
+
+test('Database help refers to the registered reset command and still requires confirmation', () => {
+  assert.throws(() => parseInvocation([]), /pnpm db:</u);
+  assert.throws(() => assertResetConfirmed('reset', []), /pnpm db:reset --yes/u);
+  assert.doesNotThrow(() => assertResetConfirmed('reset', ['--yes']));
+  assert.ok(Object.hasOwn(manifest.scripts, 'db:reset'));
 });
 
 test('数据库只接管当前 worktree 的 bind mount，不触碰旧卷与其他 worktree', () => {

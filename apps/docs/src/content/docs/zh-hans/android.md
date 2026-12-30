@@ -36,7 +36,7 @@ sidebar:
 3. **构建并启动 Pressay Dev。** 确认 `adb devices` 列出模拟器。首次构建会编译原生依赖。
 
    ```sh
-   pnpm run android:mobile -- --no-packager
+   pnpm run dev:mobile:android -- --no-packager
    ```
 
 ## 连接 API
@@ -47,7 +47,7 @@ sidebar:
 
 ## 真机
 
-开启 USB 调试，用 USB 连接设备，确认 `adb devices` 列出了它。`pnpm run android:mobile` 会执行 `adb reverse tcp:10040 tcp:10040` 映射 API 端口，Debug 版在设备上通过 `http://127.0.0.1:10040` 访问 API。Metro 的端口由 React Native CLI 映射。
+开启 USB 调试，用 USB 连接设备，确认 `adb devices` 列出了它。`pnpm run dev:mobile:android` 会执行 `adb reverse tcp:10040 tcp:10040` 映射 API 端口，Debug 版在设备上通过 `http://127.0.0.1:10040` 访问 API。Metro 的端口由 React Native CLI 映射。
 
 如果在 WSL 中构建、设备连在 Windows 上，WSL 看不到设备。此时在 WSL 的 `apps/mobile/android` 下运行 `./gradlew :app:assembleDebug` 构建 APK，再用 Windows 的 `adb` 执行 `adb install -r` 安装，并设置 `adb reverse tcp:8081 tcp:8081` 和 `adb reverse tcp:10040 tcp:10040`。如果宿主机上的端口已被占用，可以让 Metro 或 API 改用其他端口，再把设备的默认端口映射过去，例如 `adb reverse tcp:8081 tcp:8082`。
 

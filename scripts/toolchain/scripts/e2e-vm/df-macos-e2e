@@ -1,5 +1,5 @@
 #!/bin/bash
-# df-macos-e2e — macOS desktop E2E test runner (implemented in the repository, manual entry: pnpm run pressay:ops:e2e-vm).
+# df-macos-e2e — macOS desktop E2E test runner (implemented in the repository, manual entry: pnpm run ops:e2e-vm).
 #
 # Scope: E2E macOS desktop, global shortcut testing, and system input injection testing run in the Tart guest machine.
 # Web and browser extensions' end-to-end testing is conducted on the host; platform-specific routing follows the unified repository the verification rules.
@@ -1181,7 +1181,7 @@ cmd_doctor() {
   audit_hostname || true
   echo
   echo "若 OS base 缺失，唯一受支持的重建入口："
-  echo "  pnpm run pressay:ops:e2e-vm init-base --yes"
+  echo "  pnpm run ops:e2e-vm init-base --yes"
   echo "该入口只构建 scratch、proof 后发布；已有 base 时拒绝覆盖。"
   echo
   echo "VM 日志：$STATE_DIR/<vm-name>.log"

@@ -89,7 +89,7 @@ The public checkout at `6b39250` was verified on an iPhone 16 Pro Max with Xcode
 
 ### The launcher cannot find Simulator.app
 
-The `ios:mobile` script at the verified revision looks for the standalone `Simulator.app`. On Xcode 27, use **Product > Run** in the workspace to open Device Hub.
+The `dev:mobile:ios` script looks for the standalone `Simulator.app`. On Xcode 27, use **Product > Run** in the workspace to open Device Hub.
 
 ### CocoaPods rejects the Podfile checksum
 

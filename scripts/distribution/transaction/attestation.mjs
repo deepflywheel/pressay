@@ -1223,7 +1223,7 @@ function parsePlatforms(list) {
 }
 
 function main(argv) {
-  // `pnpm run pressay:ops:attest -- check …` will pass `--` as is.
+  // `pnpm run ops:attest -- check …` will pass `--` as is.
   const [command, ...args] = argv[0] === '--' ? argv.slice(1) : argv;
   if (command === 'check') {
     const { values } = parseArgs({

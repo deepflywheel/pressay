@@ -106,9 +106,7 @@ export function serverStartupDiagnosticAttributes(
 export function formatServerStartupDiagnostic(diagnostic: ServerStartupDiagnostic): string {
   const port = diagnostic.targetPort === undefined ? '' : ` port=${diagnostic.targetPort}`;
   const recovery =
-    diagnostic.code === 'database_schema_incompatible'
-      ? ' recovery="pnpm run pressay:db:reset --yes"'
-      : '';
+    diagnostic.code === 'database_schema_incompatible' ? ' recovery="pnpm run db:reset --yes"' : '';
   return `[pressay-server] startup failed phase=${diagnostic.phase} code=${diagnostic.code} target=${diagnostic.targetType}${port}${recovery}`;
 }
 

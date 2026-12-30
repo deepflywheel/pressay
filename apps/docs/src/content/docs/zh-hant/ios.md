@@ -89,7 +89,7 @@ sidebar:
 
 ### 啟動指令碼找不到 Simulator.app
 
-實測提交中的 `ios:mobile` 指令碼會尋找獨立的 `Simulator.app`。使用 Xcode 27 時，從工作區選擇 **Product > Run**，透過 Device Hub 開啟模擬器。
+`dev:mobile:ios` 指令碼會尋找獨立的 `Simulator.app`。使用 Xcode 27 時，從工作區選擇 **Product > Run**，透過 Device Hub 開啟模擬器。
 
 ### CocoaPods 拒絕 Podfile 檢查碼
 

@@ -266,7 +266,7 @@ export function releaseChecks(
       },
       {
         name: 'dev 冒烟端口空闲',
-        fix: '停掉本机开发栈（pnpm run pressay:dev:stop）或占用这些端口的进程。',
+        fix: '停掉本机开发栈（pnpm run dev:stop）或占用这些端口的进程。',
         run: async () => {
           const busy = [];
           for (const port of deps.devPorts) if (!(await portFree(port))) busy.push(port);

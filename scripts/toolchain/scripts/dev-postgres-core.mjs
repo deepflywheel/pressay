@@ -25,7 +25,7 @@ export function run(command, args, options = {}) {
 
 export function assertResetConfirmed(action, flags) {
   if (action === 'reset' && !flags.includes('--yes')) {
-    fail('<product-id>:db:reset 会永久删除该产品的本地开发数据库；确认后使用 --yes');
+    fail('pnpm db:reset 会永久删除本地开发数据库。确认后运行 pnpm db:reset --yes');
   }
 }
 
