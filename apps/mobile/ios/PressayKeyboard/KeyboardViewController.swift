@@ -2827,8 +2827,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     deliveryWait?.cancel()
     deliveryWait = nil
     let slow = localized("quota_backup_slow")
-    let message = deliveryQuota ? localized("quota_backup_title") + "\n" + slow : slow
-    showNotice(.quotaBackup, text: message, action: nil, seconds: nil, tone: deliveryQuota ? "warning" : "info")
+    let quota = deliveryQuota
+    let message = quota ? localized("quota_backup_title") + "\n" + slow : slow
+    showNotice(.quotaBackup, text: message, action: nil, seconds: nil, tone: quota ? "warning" : "info")
   }
 
   private func clearDeliveryWait() {
