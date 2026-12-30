@@ -135,6 +135,8 @@ export interface VoiceRunSnapshot {
   serverRunId?: string | null;
   quotaBackup?: boolean;
   speechFallback?: boolean;
+  /** Keyboard delivery may outlive the host's recognition/command pipeline. */
+  deliveryWait?: { deadlineMs: number; quota: boolean };
   retryState?: 'ready' | 'running';
   phase: RunPhase;
   outcome: VoiceRunOutcome | null;
@@ -277,6 +279,7 @@ export class VoiceRun {
   private unsafeRealtime = false;
   private recordedSamples = 0;
   private stoppedAt: number | null = null;
+  private deliveryDeadlineMs?: number;
   private filePending = false;
   private fileEmpty = false;
   private slow = false;
@@ -921,6 +924,7 @@ export class VoiceRun {
   async stop(): Promise<void> {
     if (this.settled || this.stopRequested) return;
     this.stoppedAt ??= performance.now();
+    this.deliveryDeadlineMs ??= Date.now() + SPEECH_FALLBACK.waitNoticeMs;
     this.asr.metrics.stopAt(this.stoppedAt);
     if (this.confirmPromise) {
       try {
@@ -1973,6 +1977,11 @@ export class VoiceRun {
     this.options.onSnapshot({
       serverRunId: this.currentRunId || null,
       ...(this.retryState && !outcome ? { retryState: this.retryState } : {}),
+      ...(this.deliveryDeadlineMs !== undefined &&
+      !this.retryState &&
+      (!outcome || outcome === 'succeeded')
+        ? { deliveryWait: { deadlineMs: this.deliveryDeadlineMs, quota: this.quotaBackup } }
+        : {}),
       ...(this.slow && !outcome
         ? { speechFallback: true, ...(this.quotaBackup ? { quotaBackup: true } : {}) }
         : {}),

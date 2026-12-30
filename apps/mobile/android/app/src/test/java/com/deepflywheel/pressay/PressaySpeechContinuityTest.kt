@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressaySpeechContinuityTest {
+  @Test fun 慢提示跟随当前键盘交付直到指令写回结束() {
+    fun waiting(id: String?, active: Boolean, phase: PressayRunPhase) =
+      PressayKeyboardTerminal.waiting("first", id, active, phase)
+    assertTrue(waiting("first", true, PressayRunPhase.REFINING))
+    assertTrue(waiting("first", true, PressayRunPhase.SUCCEEDED))
+    assertFalse(waiting("first", true, PressayRunPhase.FAILED))
+    assertFalse(waiting(null, false, PressayRunPhase.SUCCEEDED))
+    assertFalse(waiting("second", true, PressayRunPhase.SUCCEEDED))
+  }
+
   @Test fun 已发起接续但后继票据不可回放时仅获准的整段录音可接管() {
     fun recover(status: Int, code: String, continuation: Boolean = true, file: Boolean = true): Boolean = PressaySpeechContinuityPolicy.recoverRejectedContinuation(
       continuation,

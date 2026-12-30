@@ -65,6 +65,7 @@ async function prepared({ keyboardVisible = false } = {}) {
     ability: { getSecurityMode: () => 1 },
     context: { applicationInfo: { name: 'pressay' } },
     hostBundle: 'external',
+    hostGeneration: 1,
     client: { insertText },
     store: {
       authSnapshot: () => ({ ...auth }),
@@ -433,10 +434,154 @@ describe('HarmonyOS manual clipboard fallback', () => {
       noticeTimer: null,
       versionNotice: null,
       noticeSeq: 0,
-      hostGeneration: 1,
     });
     return fixture;
   }
+
+  it.each([true, false])('停录计时跨越识别结束，直到编辑器或复制返回 (insert=%s)', async (ok) => {
+    const { controller, session, insertText, done } = await visible();
+    controller.dictationUndo.recorded = vi.fn();
+    controller.scheduleObservation = vi.fn();
+    controller.announceRunInserted = vi.fn();
+    let resolveInsert!: (ok: boolean) => void;
+    let resolveCopy!: () => void;
+    insertText.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveInsert = resolve;
+        }),
+    );
+    if (!ok)
+      copy.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((resolve) => {
+            resolveCopy = () => resolve(undefined);
+          }),
+      );
+    vi.useFakeTimers();
+    try {
+      session.callbacks.onStopped();
+      vi.advanceTimersByTime(1300);
+      session.callbacks.onPhase('idle', true);
+      done();
+      vi.advanceTimersByTime(699);
+      expect(controller.notice).toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(controller.notice?.text).toBe('backupSlow');
+      const id = controller.notice.id;
+      resolveInsert(ok);
+      await Promise.resolve();
+      if (!ok) {
+        expect(controller.notice?.id).toBe(id);
+        resolveCopy();
+        await Promise.resolve();
+        expect(controller.notice?.action).toBe('copyResult');
+      } else expect(controller.notice).toBeNull();
+      expect(controller.deliveryWait).toBeNull();
+    } finally {
+      controller.clearAllNotices();
+      vi.useRealTimers();
+    }
+  });
+
+  it('额度提示跨越交付，不重复展示或覆盖后续任务', async () => {
+    const { controller, session } = await visible();
+    vi.useFakeTimers();
+    try {
+      session.usedQuotaBackup = true;
+      session.callbacks.onStopped();
+      vi.advanceTimersByTime(2000);
+      expect(controller.notice?.text).toBe('backupTitle\nbackupSlow');
+      session.callbacks.onPhase('idle', true);
+      expect(controller.notice?.kind).toBe('file-asr');
+      controller.clearNotice();
+      session.callbacks.onStopped();
+      vi.advanceTimersByTime(2000);
+      expect(controller.notice).toBeNull();
+      controller.endDeliveryWait(session);
+      session.running = false;
+      controller.prepareRun(false);
+      expect(controller.session).not.toBe(session);
+      controller.session.callbacks.onStopped();
+      controller.endDeliveryWait(session);
+      vi.advanceTimersByTime(2000);
+      expect(controller.notice?.text).toBe('backupSlow');
+    } finally {
+      controller.clearAllNotices();
+      vi.useRealTimers();
+    }
+  });
+
+  it('旧任务的复制回执不得覆盖下一轮的慢提示', async () => {
+    const { controller, session, done } = await visible();
+    let finish!: () => void;
+    copy.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          finish = () => resolve(undefined);
+        }),
+    );
+    vi.useFakeTimers();
+    try {
+      session.callbacks.onStopped();
+      session.callbacks.onPhase('idle', true);
+      done();
+      await vi.advanceTimersByTimeAsync(0);
+      session.running = false;
+      controller.prepareRun(false);
+      controller.session.callbacks.onStopped();
+      vi.advanceTimersByTime(2000);
+      const id = controller.notice.id;
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.notice?.id).toBe(id);
+      expect(controller.notice?.text).toBe('backupSlow');
+    } finally {
+      controller.clearAllNotices();
+      vi.useRealTimers();
+    }
+  });
+
+  it('重试覆盖等待提示，手动重试不重新计时', async () => {
+    const { controller, session } = await visible();
+    vi.useFakeTimers();
+    try {
+      session.callbacks.onStopped();
+      vi.advanceTimersByTime(1999);
+      session.callbacks.onRetry(false);
+      expect(controller.notice?.text).toBe('asrPending');
+      vi.advanceTimersByTime(5000);
+      expect(controller.notice?.text).toBe('asrPending');
+      expect(controller.deliveryWait).toBeNull();
+    } finally {
+      controller.clearAllNotices();
+      vi.useRealTimers();
+    }
+  });
+
+  it('提前交付、取消及隐藏键盘后不补发慢提示', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const terminal of ['delivered', 'cancelled', 'hidden']) {
+        const { controller, session, done } = await visible();
+        session.callbacks.onStopped();
+        vi.advanceTimersByTime(1999);
+        if (terminal === 'hidden') controller.clearAllNotices();
+        else if (terminal === 'cancelled') session.callbacks.onPhase('idle');
+        else {
+          session.callbacks.onPhase('idle', true);
+          done();
+          await vi.advanceTimersByTimeAsync(0);
+        }
+        vi.advanceTimersByTime(1);
+        expect(controller.notice?.kind).not.toBe('file-asr');
+        expect(controller.deliveryWait).toBeNull();
+        controller.clearAllNotices();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('resumes a learning receipt after delivery and rejects stale actions', async () => {
     const { controller } = await visible();

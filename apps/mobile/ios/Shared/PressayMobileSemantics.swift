@@ -346,6 +346,16 @@ enum PressayKeyboardRunCompletionPolicy {
  * Using nil as the condition will cause the "voice input failed" message to be displayed for all empty final states.
  */
 enum PressayKeyboardRunResultPolicy {
+  static func waitDelay(elapsedMs: Double) -> TimeInterval {
+    max(0, Double(PressaySpeechFallback.waitNoticeMs) - max(0, elapsedMs)) / 1_000
+  }
+
+  static func canShowWait(request: String, active: String?, shown: String?, retrying: Bool,
+                          visible: Bool, secure: Bool) -> Bool {
+    request == active && request != shown && !retrying && visible && !secure
+  }
+
+
   /// The capture limit only applies while recording. Completed results have a separate cleanup policy.
   static func expired(age: TimeInterval, unclaimed: Bool, completed: Bool) -> Bool {
     guard !completed else { return false }

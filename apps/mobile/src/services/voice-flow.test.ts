@@ -1677,7 +1677,13 @@ describe('移动端完整录音恢复', () => {
     expect(snapshots.at(-1)?.speechFallback).toBeUndefined();
     expect(mocks.connectSpeech).not.toHaveBeenCalled();
     expect(recording.recover).not.toHaveBeenCalled();
+    expect(snapshots.at(-1)?.deliveryWait).toBeUndefined();
+    const beforeStop = Date.now();
     await run.stop();
+    const wait = snapshots.at(-1)?.deliveryWait;
+    expect(wait?.quota).toBe(true);
+    expect(wait?.deadlineMs).toBeGreaterThanOrEqual(beforeStop + 2000);
+    expect(wait?.deadlineMs).toBeLessThanOrEqual(Date.now() + 2000);
     const socket = await readySocket();
 
     expect(snapshots.at(-1)?.speechFallback).toBeFalsy();
@@ -1693,6 +1699,7 @@ describe('移动端完整录音恢复', () => {
 
     await expect(run.result).resolves.toMatchObject({ runId: 'file-run', refinedText: '成稿' });
     expect(snapshots.at(-1)?.speechFallback).toBeUndefined();
+    expect(snapshots.at(-1)?.deliveryWait).toEqual(wait);
     expect(snapshots.at(-1)?.quotaBackup).toBeUndefined();
   });
   it('实时令牌被拒后，确认可备用便继续录音，无需再次领票', async () => {
@@ -2758,6 +2765,7 @@ it('offers retry before the deadline when realtime fails at finish and the file 
     expect(snapshots.at(-1)?.speechFallback).toBe(true);
     await vi.advanceTimersByTimeAsync(1022);
     expect(snapshots.at(-1)?.retryState).toBe('ready');
+    expect(snapshots.at(-1)?.deliveryWait).toBeUndefined();
     expect(snapshots.at(-1)?.speechFallback).toBeFalsy();
     expect(recording.recover).toHaveBeenCalledOnce();
     await run.cancel();

@@ -1044,8 +1044,10 @@ class PressayKeyboardService :
     }
   }
 
-  override fun onSpeechFallback(quota: Boolean) {
-    if (!voiceConfirmed || secureInput || !keyboardVisible || store.ownerId() != runOwnerId) return
+  override fun onDeliveryWait(requestId: String, quota: Boolean) {
+    if (!PressayKeyboardTerminal.waiting(requestId, runId, recording, voicePhase)) return
+    if (!voiceConfirmed || secureInput || !keyboardVisible || voiceDetachedFromUi ||
+      runHistoryAuth != store.authSnapshot() || !store.hasDataSendingConsent(runOwnerId)) return
     val slow = tr(R.string.quota_backup_slow)
     val message = if (quota) tr(R.string.quota_backup_title) + "\n" + slow else slow
     showNotice(
