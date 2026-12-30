@@ -70,7 +70,7 @@ export function rewriteScopeOf(value: string): RewriteScope | null {
 }
 
 function isLineBreak(char: string): boolean {
-  return char === '\n' || char === '\r' || char === '\u2029';
+  return char === '\n' || char === '\r' || char === '\u2028' || char === '\u2029';
 }
 
 export function rewriteRange(
@@ -98,4 +98,47 @@ export function rewriteRange(
   let start = end;
   while (start > 0 && !isLineBreak(before.charAt(start - 1))) start -= 1;
   return trimmed(before.slice(start), '', '');
+}
+
+/** Local editor evidence only. This is never part of a command request. */
+export interface RewriteAnchor {
+  start: number;
+  end: number;
+  left: string;
+  right: string;
+  range: RewriteRange | null;
+}
+
+export function rewriteSnapshot(
+  scope: RewriteScope,
+  start: number,
+  end: number,
+  before: string,
+  selected: string,
+  after: string,
+): RewriteAnchor | null {
+  if (start < before.length || end - start !== selected.length) return null;
+  const range = rewriteRange(scope, before, selected, after);
+  if (range && range.text.length > REWRITE_PREVIEW_LIMIT) return null;
+  if (
+    start !== before.length &&
+    (scope !== 'paragraph' ||
+      !range ||
+      !/[\r\n\u2028\u2029]/.test(before.slice(0, before.length - range.before)))
+  )
+    return null;
+  if (
+    after.length >= REWRITE_CONTEXT_LIMIT &&
+    (scope !== 'paragraph' || !/[\r\n\u2028\u2029]/.test(after))
+  )
+    return null;
+  const left = range ? before.slice(0, before.length - range.before) + range.lead : before;
+  const right = range ? range.gap + after.slice(range.after) : after;
+  return {
+    start,
+    end,
+    left: left.slice(-REWRITE_CONTEXT_LIMIT),
+    right: right.slice(0, REWRITE_CONTEXT_LIMIT),
+    range,
+  };
 }

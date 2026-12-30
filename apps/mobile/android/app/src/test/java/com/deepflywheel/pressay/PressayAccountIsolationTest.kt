@@ -124,6 +124,7 @@ class PressayAccountIsolationTest {
     // Actions and frozen selections are frozen with the run, and cleared with the account convergence point: The run of a new account cannot inherit the selections of an old account.
     "voiceRunMode" to "rebindRunOwner",
     "frozenSelection" to "rebindRunOwner",
+    "rewriteAnchor" to "rebindRunOwner",
     "frozenScope" to "rebindRunOwner",
     "commandHost" to "rebindRunOwner",
     "commandCursor" to "rebindRunOwner",

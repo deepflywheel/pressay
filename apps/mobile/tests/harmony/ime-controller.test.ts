@@ -680,17 +680,49 @@ describe('HarmonyOS manual clipboard fallback', () => {
 
 it('全文改写等待期间用户从原光标处新建选区，不能扩大到整篇文档', async () => {
   const { controller } = await prepared();
+  let selected = false;
   const selectByRangeSync = vi.fn();
   Object.assign(controller, {
     selectionBegin: 0,
-    selectionEnd: 3,
-    client: { selectByRangeSync, getForwardSync: () => '', getBackwardSync: () => '全部内容' },
+    selectionEnd: 0,
+    client: {
+      selectByRangeSync,
+      getForwardSync: () => '',
+      getBackwardSync: () => (selected ? '' : '全部内容'),
+    },
   });
-  expect(controller.selectRewriteRange('all', '全部内容', 'replace')).toBeNull();
+  const anchor = controller.readRewriteRange('all');
+  controller.selectionEnd = 3;
+  expect(controller.selectRewriteRange('all', '全部内容', 'replace', anchor)).toBeNull();
   expect(selectByRangeSync).not.toHaveBeenCalled();
   controller.selectionEnd = 0;
-  expect(controller.selectRewriteRange('all', '全部内容', 'replace')?.text).toBe('全部内容');
+  expect(controller.selectRewriteRange('all', '全部内容', 'replace', anchor)).toBeNull();
+  selectByRangeSync.mockImplementation(() => {
+    selected = true;
+  });
+  expect(controller.selectRewriteRange('all', '全部内容', 'replace', anchor)?.text).toBe(
+    '全部内容',
+  );
   expect(selectByRangeSync).toHaveBeenCalledWith({ start: 0, end: 4 });
+});
+
+it('原有选区恰好覆盖素材才允许覆盖', async () => {
+  const { controller } = await prepared();
+  let start = 0;
+  Object.assign(controller, {
+    selectionBegin: 0,
+    selectionEnd: 2,
+    client: {
+      selectByRangeSync: (range: { start: number }) => {
+        start = range.start;
+      },
+      getForwardSync: () => '原文'.slice(0, start),
+      getBackwardSync: () => '',
+    },
+  });
+  const anchor = controller.readRewriteRange('all');
+  expect(controller.selectRewriteRange('all', '原文', 'replace', anchor)?.text).toBe('原文');
+  expect(controller.selectRewriteRange('all', '原文', 'insert', anchor)).toBeNull();
 });
 
 it.each(['dictation', 'translation'])(

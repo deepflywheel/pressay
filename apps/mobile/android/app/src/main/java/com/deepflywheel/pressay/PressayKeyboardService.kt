@@ -98,6 +98,7 @@ class PressayKeyboardService :
 
   /** The selection read at the moment the "Help Me Write" key was pressed; only this time, the selection will not change during the run (delivery written back to the determination). */
   private var commandHost = -1L
+  private var rewriteAnchor: RewriteAnchor? = null
   private var commandCursor = -1
   private var writingContext: Map<String, String> = emptyMap()
 
@@ -414,6 +415,7 @@ class PressayKeyboardService :
     commandCursor = -1
     writingContext = emptyMap()
     frozenSelection = null
+    rewriteAnchor = null
     frozenScope = null
     translationLanguage = null
     translateChoosing = false
@@ -980,6 +982,7 @@ class PressayKeyboardService :
     voiceRunMode = PressayRunMode.DICTATION
     writingContext = emptyMap()
     frozenSelection = null
+    rewriteAnchor = null
     frozenScope = null
     translationLanguage = null
     translateChoosing = false
@@ -1030,8 +1033,10 @@ class PressayKeyboardService :
     val client = voiceClient ?: return
     fun valid() = keyboardVisible && !secureInput && !voiceDetachedFromUi && runOwnerId == store.ownerId() &&
       commandHost == hostSessionGeneration && (voiceRunMode != PressayRunMode.COMMAND ||
-        (commandCursor >= 0 && commandCursor == hostSelectionStart && frozenSelection == readSelectionOnce() &&
-         writingContext.isNotEmpty() && writingContext == readWritingContext()))
+        (commandCursor >= 0 && commandCursor == hostSelectionStart &&
+          (frozenScope?.let { scope ->
+            rewriteAnchor != null && readRewriteRange(currentInputConnection, scope).getOrNull() == rewriteAnchor
+          } ?: (frozenSelection == readSelectionOnce() && writingContext.isNotEmpty() && writingContext == readWritingContext()))))
     if (!valid()) { abortActiveRun(); return }
     dropNotice(NoticeKind.QUOTA_BACKUP)
     showNotice(NoticeKind.QUOTA_BACKUP, tr(if (temporary) R.string.asr_temporary else R.string.asr_failed), tr(R.string.asr_retry), null, "warning") {
@@ -1323,13 +1328,14 @@ class PressayKeyboardService :
     endDictionaryObservation()
     val connection = currentInputConnection
     val current = currentSelection(connection)
-    val range = scope?.let { readRewriteRange(connection, it) }
+    val anchor = scope?.let { readRewriteRange(connection, it).getOrNull() }
+    val around = anchor?.range
     val sameApp = !voiceTargetPackage.isNullOrBlank() && currentInputEditorInfo?.packageName == voiceTargetPackage
     val matches = if (scope == null) {
       current.isSuccess && PressayCommandModePolicy.canWriteBack(delivery, frozen, current.getOrNull())
     } else {
-      current.isSuccess && current.getOrNull().isNullOrEmpty() &&
-        PressayCommandModePolicy.canWriteBack(delivery, frozen, range?.getOrNull()?.text)
+      current.isSuccess && anchor != null && anchor == rewriteAnchor && anchor.canReplace(current.getOrNull()) &&
+        PressayCommandModePolicy.canWriteBack(delivery, frozen, around?.text)
     }
     val sameCursor = commandCursor < 0 || commandCursor == hostSelectionStart
     val writable = sameApp && commandHost == hostSessionGeneration && sameCursor && matches &&
@@ -1341,11 +1347,10 @@ class PressayKeyboardService :
       )
     PressayDevLog.w(COMMAND_TAG) {
       "write back: delivery=$delivery scope=${scope?.wire} frozen=${frozen?.length ?: -1} current=${current.getOrNull()?.length ?: -1} " +
-        "range=${range?.getOrNull()?.text?.length ?: -1} sameApp=$sameApp " +
+        "range=${around?.text?.length ?: -1} sameApp=$sameApp " +
         "visible=$keyboardVisible detached=$voiceDetachedFromUi connection=${connection != null} writable=$writable"
     }
-    val around = range?.getOrNull()
-    val committed = writable && if (around == null) {
+    val committed = writable && if (around == null || !current.getOrNull().isNullOrEmpty()) {
       connection?.commitText(result, 1) == true
     } else {
       replaceRewriteRange(connection!!, around, hostSelectionStart, hostSelectionEnd, result) {
@@ -1601,6 +1606,7 @@ class PressayKeyboardService :
     voiceRunMode = PressayRunMode.DICTATION
     writingContext = emptyMap()
     frozenSelection = null
+    rewriteAnchor = null
     frozenScope = null
     translationLanguage = null
     translateChoosing = false
@@ -2159,14 +2165,18 @@ class PressayKeyboardService :
     if (!commandCandidate() || !rewriteChoosing) return
     rewriteChoosing = false
     val rewriteScope = PressayRewriteScope.of(scope)
-    val range = rewriteScope?.let { readRewriteRange(currentInputConnection, it) }?.getOrNull()
+    val read = rewriteScope?.let { readRewriteRange(currentInputConnection, it) }
+    val anchor = read?.getOrNull()
+    val range = anchor?.range
     PressayDevLog.w(COMMAND_TAG) { "range: scope=$scope length=${range?.text?.length ?: -1}" }
     if (range == null) {
       cancelPreparedRecording()
-      showFailureNotice(tr(R.string.rewrite_range_empty), opensApp = false)
+      showFailureNotice(tr(if (anchor == null) R.string.rewrite_range_unreadable else R.string.rewrite_range_empty), opensApp = false)
       return
     }
     writingContext = emptyMap()
+    rewriteAnchor = anchor
+    commandCursor = hostSelectionStart
     frozenSelection = range.text
     frozenScope = rewriteScope
     voiceLocked = true
@@ -2174,17 +2184,17 @@ class PressayKeyboardService :
   }
 
   /**
-   * One rewrite range of the host field around the current cursor ([PressayRewriteRangePolicy]). A null value is a
+   * One rewrite range of the host field around the current cursor ([PressayRewriteRangePolicy]). A null range is a
    * blank range; a failure is an unreadable field (no connection, secure input, host error) and must not be written.
    */
   private fun readRewriteRange(
     connection: android.view.inputmethod.InputConnection?,
     scope: PressayRewriteScope
-  ): Result<PressayRewriteRange?> = currentSelection(connection).mapCatching { selected ->
+  ): Result<RewriteAnchor> = currentSelection(connection).mapCatching { selected ->
     val limit = PressayRewriteRangePolicy.CONTEXT_LIMIT
     val before = connection!!.getTextBeforeCursor(limit, 0)?.toString() ?: error("before unreadable")
     val after = connection.getTextAfterCursor(limit, 0)?.toString() ?: error("after unreadable")
-    PressayRewriteRangePolicy.range(scope, before, selected.orEmpty(), after)
+    PressayRewriteRangePolicy.snapshot(scope, hostSelectionStart, hostSelectionEnd, before, selected.orEmpty(), after)
   }
 
   /** Unconfirmed candidates initiated by the "Help Me Write" key; the candidate mode of the capsule is always oral. */
@@ -2299,6 +2309,7 @@ class PressayKeyboardService :
       voiceRunMode = PressayRunMode.DICTATION
       writingContext = emptyMap()
       frozenSelection = null
+      rewriteAnchor = null
       frozenScope = null
       translationLanguage = null
       translateChoosing = false

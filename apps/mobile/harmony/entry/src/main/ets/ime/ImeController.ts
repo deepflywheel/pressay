@@ -57,10 +57,10 @@ import { initialShift } from './FieldPolicy';
 import {
   REWRITE_CONTEXT_LIMIT,
   rewritePreview,
-  rewriteRange,
+  rewriteSnapshot,
   rewriteScopeOf,
 } from './RewriteRange';
-import type { RewriteRange, RewriteScope } from './RewriteRange';
+import type { RewriteAnchor, RewriteRange, RewriteScope } from './RewriteRange';
 import abilityAccessCtrl from '@ohos.abilityAccessCtrl';
 import {
   QuotaNotice,
@@ -213,6 +213,11 @@ const TEXT: Record<string, Record<string, string>> = {
     'en-US': 'Not available on HarmonyOS yet',
     'zh-CN': '鸿蒙版暂未支持',
     'zh-TW': '鴻蒙版暫未支援',
+  },
+  rewriteRangeUnreadable: {
+    'en-US': 'Couldn’t read the text here. Try again',
+    'zh-CN': '读不到这里的文字，请重试',
+    'zh-TW': '讀不到這裡的文字，請重試',
   },
   rewriteRangeEmpty: {
     'en-US': 'Nothing here to edit',
@@ -603,6 +608,7 @@ export class ImeController implements KeyboardActions {
   }
 
   private frozenSelection = '';
+  private rewriteAnchor: RewriteAnchor | null = null;
   private frozenScope: RewriteScope | null = null;
   /** Command run done listening, waiting for /api/v1/commands. */
   private rewriting = false;
@@ -1809,6 +1815,7 @@ export class ImeController implements KeyboardActions {
     this.pressing = 'command';
     this.writingContext = this.readWritingContext();
     this.frozenSelection = selection ?? '';
+    this.rewriteAnchor = null;
     this.frozenScope = null;
     this.startHold(() => {
       this.rewriteChoosing = true;
@@ -1840,22 +1847,28 @@ export class ImeController implements KeyboardActions {
     const choosing = this.pressing === 'command' && this.rewriteChoosing;
     this.resetPress();
     const rewriteScope = rewriteScopeOf(scope);
-    const range = choosing && rewriteScope ? this.readRewriteRange(rewriteScope) : null;
+    const anchor = choosing && rewriteScope ? this.readRewriteRange(rewriteScope) : null;
+    const range = anchor?.range;
     if (!choosing || !rewriteScope || !range) {
       this.clearFrozenMaterial();
       this.discardPrepared();
-      if (choosing) this.showNotice(this.tr('rewriteRangeEmpty'), 'warning');
+      if (choosing)
+        this.showNotice(
+          this.tr(anchor ? 'rewriteRangeEmpty' : 'rewriteRangeUnreadable'),
+          'warning',
+        );
       this.publishModel();
       return;
     }
     this.writingContext = undefined;
     this.frozenSelection = range.text;
+    this.rewriteAnchor = anchor;
     this.frozenScope = rewriteScope;
     this.confirmRun('command');
   }
 
-  /** One rewrite range around the current cursor; null when blank or when the editor will not hand text over. */
-  private readRewriteRange(scope: RewriteScope): RewriteRange | null {
+  /** One rewrite range around the current cursor; a null snapshot means an unreadable editor. */
+  private readRewriteRange(scope: RewriteScope): RewriteAnchor | null {
     const client = this.client;
     if (!client || this.secureInput) return null;
     const selected = this.readSelection();
@@ -1864,7 +1877,14 @@ export class ImeController implements KeyboardActions {
       // With a selection, getForward reads before its start and getBackward after its end.
       const before = client.getForwardSync(REWRITE_CONTEXT_LIMIT);
       const after = client.getBackwardSync(REWRITE_CONTEXT_LIMIT);
-      return rewriteRange(scope, before, selected, after);
+      return rewriteSnapshot(
+        scope,
+        Math.min(this.selectionBegin, this.selectionEnd),
+        Math.max(this.selectionBegin, this.selectionEnd),
+        before,
+        selected,
+        after,
+      );
     } catch {
       return null;
     }
@@ -1873,6 +1893,7 @@ export class ImeController implements KeyboardActions {
   private clearFrozenMaterial(): void {
     this.writingContext = undefined;
     this.frozenSelection = '';
+    this.rewriteAnchor = null;
     this.frozenScope = null;
   }
 
@@ -2212,9 +2233,12 @@ export class ImeController implements KeyboardActions {
               (originalBegin >= 0 &&
                 this.selectionBegin === originalBegin &&
                 this.selectionEnd === originalEnd &&
-                this.readSelection() === this.frozenSelection &&
-                !!this.writingContext &&
-                JSON.stringify(this.writingContext) === JSON.stringify(this.readWritingContext())));
+                (this.frozenScope !== null
+                  ? this.matchesRewriteAnchor(this.frozenScope, this.rewriteAnchor)
+                  : this.readSelection() === this.frozenSelection &&
+                    !!this.writingContext &&
+                    JSON.stringify(this.writingContext) ===
+                      JSON.stringify(this.readWritingContext()))));
           if (!valid()) return this.abortRun();
           this.showNotice(
             this.tr(temporary ? 'asrTransient' : 'asrPending'),
@@ -3010,6 +3034,7 @@ export class ImeController implements KeyboardActions {
     const { ownerId, appName } = run;
     const selection = this.frozenSelection;
     const scope = this.frozenScope;
+    const anchor = this.rewriteAnchor;
     const writingContext = this.writingContext;
     this.clearFrozenMaterial();
     const instruction = commandInstruction(result.transcript, result.text);
@@ -3093,7 +3118,7 @@ export class ImeController implements KeyboardActions {
           // A rewrite range: recompute it around the cursor, select exactly it, and insert over it. Anything
           // else (text edited meanwhile, editor refusing the selection) keeps the host as it is.
           const range = this.client
-            ? this.selectRewriteRange(scope, selection, reply.delivery)
+            ? this.selectRewriteRange(scope, selection, reply.delivery, anchor)
             : null;
           if (!range) {
             this.copyFallback(run, reply.text, record);
@@ -3143,30 +3168,46 @@ export class ImeController implements KeyboardActions {
    * widened by the parts before and after it, then narrowed to the material.
    * Returns the selected range, or null when nothing was selected.
    */
+  private matchesRewriteAnchor(scope: RewriteScope, anchor: RewriteAnchor | null): boolean {
+    if (
+      !anchor ||
+      Math.min(this.selectionBegin, this.selectionEnd) !== anchor.start ||
+      Math.max(this.selectionBegin, this.selectionEnd) !== anchor.end
+    )
+      return false;
+    return JSON.stringify(this.readRewriteRange(scope)) === JSON.stringify(anchor);
+  }
+
   private selectRewriteRange(
     scope: RewriteScope,
     frozen: string,
     delivery: CommandDelivery,
+    anchor: RewriteAnchor | null,
   ): RewriteRange | null {
     const client = this.client;
-    // A new selection can have the same start and text as the old range. Never expand it.
+    const range = anchor?.range;
     if (
       !client ||
-      this.selectionBegin < 0 ||
-      this.selectionEnd !== this.selectionBegin ||
-      this.readSelection() !== ''
+      !anchor ||
+      !range ||
+      !canWriteBack(delivery, frozen, range.text) ||
+      !this.matchesRewriteAnchor(scope, anchor)
     )
       return null;
-    const range = this.readRewriteRange(scope);
-    if (!canWriteBack(delivery, frozen, range?.text ?? null) || !range) return null;
-    // Only the material: the whitespace around it (blank lines included) is never rewritten, since rich editors may
-    // keep paragraph breaks they are asked to delete (Android `replaceRewriteRange`).
-    const start =
-      Math.min(this.selectionBegin, this.selectionEnd) - range.before + range.lead.length;
-    const end = Math.max(this.selectionBegin, this.selectionEnd) + range.after - range.gap.length;
-    if (start < 0 || end < start) return null;
+    const start = anchor.start - range.before + range.lead.length;
+    const end = anchor.end + range.after - range.gap.length;
+    if (start < 0 || end - start !== range.text.length) return null;
+    const selected = anchor.start !== anchor.end;
+    if (selected && (anchor.start !== start || anchor.end !== end)) return null;
     try {
-      client.selectByRangeSync({ start, end });
+      if (!selected) client.selectByRangeSync({ start, end });
+      // A host may silently ignore the selection. Check both outside edges before insertion.
+      if (
+        client !== this.client ||
+        client.getForwardSync(REWRITE_CONTEXT_LIMIT) !== anchor.left ||
+        client.getBackwardSync(REWRITE_CONTEXT_LIMIT) !== anchor.right
+      )
+        return null;
       return range;
     } catch {
       hilog.warn(0x5052, 'PressayIme', 'rewrite range select failed');

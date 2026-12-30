@@ -5,6 +5,7 @@ import {
   rewritePreview,
   rewriteRange,
   rewriteScopeOf,
+  rewriteSnapshot,
 } from '../../harmony/entry/src/main/ets/ime/RewriteRange';
 
 describe('HarmonyOS rewrite range (same rules as Android and iOS)', () => {
@@ -100,4 +101,13 @@ describe('HarmonyOS rewrite range (same rules as Android and iOS)', () => {
     expect(rewriteScopeOf('paragraph')).toBe('paragraph');
     expect(rewriteScopeOf('selection')).toBeNull();
   });
+});
+
+it('distinguishes blank, truncated and complete editor reads', () => {
+  expect(rewriteSnapshot('all', 0, 0, '', '', '')?.range).toBeNull();
+  expect(rewriteSnapshot('all', 3, 3, 'a', '', '')).toBeNull();
+  expect(rewriteSnapshot('all', 0, 2, '', '', '')).toBeNull();
+  expect(rewriteSnapshot('all', 0, 0, '', '', 'a'.repeat(10001))).toBeNull();
+  expect(rewriteSnapshot('paragraph', 3, 3, 'a\u2028b', '', 'c\n')?.range?.text).toBe('bc');
+  expect(rewriteSnapshot('paragraph', 5, 5, 'a\u2028b', '', 'c\n')?.range?.text).toBe('bc');
 });

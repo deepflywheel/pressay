@@ -143,6 +143,14 @@ data class PressayRewriteRange(
   val lead: String = ""
 )
 
+/** Local-only identity of a bounded editor read. Never added to the command payload. */
+internal data class RewriteAnchor(
+  val start: Int, val end: Int, val left: String, val right: String, val range: PressayRewriteRange?
+) {
+  fun canReplace(selection: String?): Boolean =
+    if (start == end) selection.isNullOrEmpty() else selection != null && selection == range?.text
+}
+
 /**
  * Pure range rules, identical on iOS and HarmonyOS.
  *
@@ -156,6 +164,20 @@ data class PressayRewriteRange(
  * Write-back recomputes the same scope around the current cursor and replaces only when the text is identical.
  */
 object PressayRewriteRangePolicy {
+  internal fun snapshot(
+    scope: PressayRewriteScope, start: Int, end: Int, before: String, selected: String, after: String
+  ): RewriteAnchor {
+    require(start >= before.length && end - start == selected.length)
+    val range = range(scope, before, selected, after)
+    if (start != before.length) {
+      require(scope == PressayRewriteScope.PARAGRAPH && range != null &&
+        before.dropLast(range.before).any(::isLineBreak))
+    }
+    require(after.length < CONTEXT_LIMIT || (scope == PressayRewriteScope.PARAGRAPH && after.any(::isLineBreak)))
+    require(range == null || range.text.length <= PREVIEW_LIMIT)
+    return RewriteAnchor(start, end, before.takeLast(32), after.take(32), range)
+  }
+
   /** Local read bound per side of the cursor; the material limit itself is enforced by the commands contract. */
   const val CONTEXT_LIMIT = 50_000
 
@@ -210,7 +232,7 @@ object PressayRewriteRangePolicy {
     return material.substring(0, end)
   }
 
-  private fun isLineBreak(char: Char): Boolean = char == '\n' || char == '\r' || char == '\u2029'
+  private fun isLineBreak(char: Char): Boolean = char == '\n' || char == '\r' || char == '\u2028' || char == '\u2029'
 }
 
 /**

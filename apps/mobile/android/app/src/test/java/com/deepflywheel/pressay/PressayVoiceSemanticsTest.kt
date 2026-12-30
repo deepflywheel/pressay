@@ -9,6 +9,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressayVoiceSemanticsTest {
+  @Test fun rewriteRequiresTheOriginalSelectionAndCompleteEdges() {
+    val all = PressayRewriteScope.ALL
+    val paragraph = PressayRewriteScope.PARAGRAPH
+    val policy = PressayRewriteRangePolicy
+    val selected = policy.snapshot(all, 0, 2, "", "原文", "")
+    assertTrue(selected.canReplace("原文"))
+    assertFalse(selected.canReplace(""))
+    assertFalse(policy.snapshot(all, 0, 0, "", "", "原文").canReplace("原文"))
+    assertFalse(policy.snapshot(all, 0, 1, "", "原", "文").canReplace("原"))
+    assertTrue(runCatching { policy.snapshot(all, 3, 3, "字", "", "") }.isFailure)
+    assertTrue(runCatching { policy.snapshot(all, 0, 2, "", "", "") }.isFailure)
+    assertTrue(runCatching { policy.snapshot(all, 0, 0, "", "", "字".repeat(10001)) }.isFailure)
+    assertEquals("本段", policy.snapshot(paragraph, 50100, 50100, "上\u2028本", "", "段\n下").range?.text)
+    assertFalse(policy.snapshot(paragraph, 0, 0, "", "", "同\n同") ==
+      policy.snapshot(paragraph, 2, 2, "同\n", "", "同"))
+  }
+
   @Test fun `断流和停止交错时按共享样本判定重连、音频缺口和最终识别路径`() {
     val cases = JSONObject(File(requireNotNull(System.getProperty("pressay.runDecisions"))).readText()).getJSONArray("loss")
     for (index in 0 until cases.length()) {

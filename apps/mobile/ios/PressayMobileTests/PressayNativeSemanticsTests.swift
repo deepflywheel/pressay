@@ -28,6 +28,24 @@ private func pictureInPictureContentType(of adapter: NSObject, selectorName: Str
 }
 
 final class PressayNativeSemanticsTests: XCTestCase {
+  func testRewriteOnlyOverwritesACompleteOriginalSelection() {
+    let policy = PressayRewriteRangePolicy.self
+    let complete = policy.range(scope: .all, before: " ", selected: "ab", after: "\n")
+    let partial = policy.range(scope: .all, before: "a", selected: "b", after: "")
+    XCTAssertTrue(policy.matches(frozen: "ab", current: complete))
+    XCTAssertFalse(policy.matches(frozen: "ab", current: partial))
+    XCTAssertTrue(policy.arrivedBehind(passed: "abc", window: "abc", before: "abc", after: "abc", previousAfter: ""))
+    XCTAssertFalse(policy.arrivedBehind(passed: "abc", window: "abc", before: "abc", after: "abc", previousAfter: "abc"))
+  }
+
+  func testParagraphStartUsesBothSidesBeforeWalkingUp() {
+    let policy = PressayRewriteRangePolicy.self
+    XCTAssertTrue(policy.reachedParagraphStart(before: "前\n  ", after: "本段\n"))
+    XCTAssertFalse(policy.reachedParagraphStart(before: "前\n  ", after: " \n下"))
+    XCTAssertTrue(policy.reachedParagraphStart(before: "\n前\n  ", after: " \n下"))
+    XCTAssertEqual(policy.range(scope: .paragraph, before: "上\u{2028}本", selected: "", after: "段\n下")?.text, "本段")
+  }
+
   func test_交付慢提示沿用停录时钟且不得覆盖重试或新任务() {
     let delay = PressayKeyboardRunResultPolicy.waitDelay
     XCTAssertEqual(delay(0), 2)
