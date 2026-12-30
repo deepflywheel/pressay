@@ -1,11 +1,10 @@
 import { connectSpeechStreamWithGrant } from '@deepflywheel/speech/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { TranscriptCoverage } from '../src/transcript-coverage.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
 it.each(['timed', 'untimed', 'separate', 'missing word', 'late punctuation'])(
-  'installed Soniox stream with %s only requires recovery for uncovered audio',
+  'installed Soniox stream with %s preserves every final until the terminal event',
   async (mode) => {
     const socket = new EventTarget();
     vi.stubGlobal(
@@ -17,13 +16,8 @@ it.each(['timed', 'untimed', 'separate', 'missing word', 'late punctuation'])(
         close() {}
       },
     );
-    const coverage = new TranscriptCoverage(200);
-    for (let i = 0; i < 100; i++) {
-      const pcm = Int16Array.from({ length: 320 }, (_, j) =>
-        Math.round((i % 2 ? 3000 : 500) * Math.sin((2 * Math.PI * (3 + (i % 5)) * j) / 320)),
-      );
-      coverage.audio(new Uint8Array(pcm.buffer));
-    }
+    const finals: string[] = [];
+    const onEnd = vi.fn();
     const stream = connectSpeechStreamWithGrant({
       provider: 'soniox',
       model: 'stt-rt-v5',
@@ -33,10 +27,11 @@ it.each(['timed', 'untimed', 'separate', 'missing word', 'late punctuation'])(
         websocketUrl: 'wss://stt-rt.soniox.com/transcribe-websocket',
         expiresAt: '2099-01-01T00:00:00.000Z',
       },
-      handlers: { onFinal: (e) => coverage.transcript(true, e.text, e.endMs, e.startMs) },
+      handlers: { onFinal: (e) => finals.push(e.text), onEnd },
     });
     socket.dispatchEvent(new Event('open'));
     await stream.ready;
+    expect(stream.sendAudio(new Uint8Array(640))).toBe(true);
     const words = [
       { text: '会议', start_ms: 200, end_ms: 1100, is_final: true },
       { text: '结束', start_ms: 1100, end_ms: 2200, is_final: true },
@@ -55,6 +50,14 @@ it.each(['timed', 'untimed', 'separate', 'missing word', 'late punctuation'])(
       socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ tokens }) }));
     }
     expect(await finish).toBe('finalized');
-    expect(coverage.unsafe(false)).toBe(missing);
+    expect(finals.join('')).toBe(
+      batches
+        .flat()
+        .map((t) => t.text)
+        .join(''),
+    );
+    expect(onEnd).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'finalized', audioBytes: 640, finalCount: finals.length }),
+    );
   },
 );

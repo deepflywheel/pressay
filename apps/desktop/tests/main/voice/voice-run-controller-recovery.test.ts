@@ -621,11 +621,11 @@ describe('文字恢复诊断', () => {
     expect(sanitizeDevlogAttributes(event?.attrs)).toEqual(event?.attrs);
   });
 
-  it('Gap diagnostics retain only scalar evidence through sanitization', () => {
+  it('Receipt diagnostics retain only scalar evidence through sanitization', () => {
     voiceRunController.reportRuntime('run-current', {
       event: 'recovery_decision',
       stage: 'asr_finish',
-      reason: 'internal_gap',
+      reason: 'receipt_mismatch',
       action: 'file_recovery',
       provider: 'soniox',
       elapsedMs: 20_000,
@@ -633,8 +633,6 @@ describe('文字恢复诊断', () => {
       stableChars: 12,
       capturedFrames: 300,
       acceptedFrames: 300,
-      gapMs: 1500,
-      activeMs: 160,
     });
 
     const event = logger.event.mock.calls.find(
@@ -646,15 +644,13 @@ describe('文字恢复诊断', () => {
       durationMs: 20_000,
       attrs: {
         'voice.recovery_phase': 'asr_finish',
-        'voice.failure_reason': 'internal_gap',
+        'voice.failure_reason': 'receipt_mismatch',
         'voice.recovery_outcome': 'file_recovery',
         'voice.provider': 'soniox',
         'voice.is_after_stop': true,
         'voice.stable_chars': 12,
         'voice.captured_count': 300,
         'voice.accepted_count': 300,
-        'voice.gap_ms': 1500,
-        'voice.local_active_ms': 160,
       },
     });
     expect(sanitizeDevlogAttributes(event?.attrs)).toEqual(event?.attrs);

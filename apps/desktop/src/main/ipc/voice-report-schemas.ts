@@ -100,20 +100,11 @@ export const VOICE_RUNTIME_DIAGNOSTIC_SCHEMA = z.discriminatedUnion('event', [
   z.object({ event: z.literal('file_asr_prepare_failed') }),
   z.object({
     event: z.literal('recovery_decision'),
-    previewDeltaMs: count.optional(),
-    previewShortened: z.boolean().optional(),
-    gapMs: count.optional(),
-    activeMs: count.optional(),
     stage: z.enum(['capture', 'connect', 'asr_stream', 'asr_finish', 'refine', 'reconnect']),
     reason: z.enum([
       'connect_failed',
       'send_rejected',
       'audio_mismatch',
-      'internal_gap',
-      'pending_preview',
-      'missing_timing',
-      'voiced_tail',
-      'deadline_tail',
       'receipt_mismatch',
       'known_gap',
       'stream_lost',
@@ -134,15 +125,6 @@ export const VOICE_RUNTIME_DIAGNOSTIC_SCHEMA = z.discriminatedUnion('event', [
   z.object({
     event: z.literal('result_ready'),
     recoveryMatched: z.boolean().optional(),
-    comparison: z
-      .object({
-        previousGap: z.boolean(),
-        previousTail: z.boolean(),
-        rejected: z.boolean(),
-        gapStartMs: count,
-        gapEndMs: count,
-      })
-      .optional(),
     recoveryDiff: z
       .object({
         digitsChanged: z.boolean(),

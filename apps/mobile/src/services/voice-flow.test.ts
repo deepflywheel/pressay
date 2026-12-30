@@ -2133,6 +2133,7 @@ describe('移动端网络降级竞速', () => {
     Object.assign(mocks.streams[0]!, { supportsAudioProgress: true });
     mocks.audioListener?.({ base64: Buffer.alloc(640 * 450).toString('base64') });
     mocks.handlers[0]?.onAudioProgress?.({ processedAudioMs: 200 });
+    vi.mocked(mocks.streams[0]!.finish).mockResolvedValueOnce('timeout');
     await run.stop();
     await outcome;
   });
@@ -2192,8 +2193,8 @@ describe('移动端网络降级竞速', () => {
     await run.stop();
     await flushPromises();
 
-    expect(recording.recover).toHaveBeenCalledTimes(gap >= 2 ? 2 : 0);
-    expect(stream.finish).toHaveBeenCalledTimes(gap >= 2 ? 0 : 1);
+    expect(recording.recover).toHaveBeenCalledTimes(0);
+    expect(stream.finish).toHaveBeenCalledTimes(1);
     expect(snapshots.some((snapshot) => snapshot.speechFallback)).toBe(false);
     expect(snapshots.some((snapshot) => snapshot.quotaBackup)).toBe(false);
 
@@ -2203,43 +2204,40 @@ describe('移动端网络降级竞速', () => {
   });
 
   it.each([
-    [3_200, 0, false],
-    [64_000, 2_000 - 1 / 16, false],
-    [64_000, 2_000, false],
-    [32_320, 2_000 - 1 / 16, false],
-    [32_320, 2_000, false],
-    [32_320, 2_020, false],
-    [65_536, 3_800, false],
-    [38_080, 1_960, false],
-    [98_880, 5_920, false],
-    [96_000, 2_000 + 1 / 16, false],
-    [96_000, 2_000, false],
-    [96_000, 2_000 - 1 / 16, false],
-    [144_000, 3_000 + 1 / 16, false],
-    [144_000, 3_000, true],
-    [144_000, 3_000 - 1 / 16, true],
-  ])(
-    'pressay-rf-2026-10-30-1：%i 个样本、真实进度 %f ms，立即转文件=%s',
-    async (samples, processedMs, fallback) => {
-      const recording = recordingForRun();
-      const run = makeRun(() => undefined, false, undefined, {
-        recording,
-        fileRecoveryEnabled: true,
-      });
-      await run.start();
-      await readySocket();
-      const stream = mocks.streams[0]!;
-      Object.assign(stream, { supportsAudioProgress: true });
-      mocks.audioListener?.({ base64: Buffer.alloc(samples * 2).toString('base64') });
-      mocks.handlers[0]?.onAudioProgress?.({ processedAudioMs: 200 + processedMs });
-      await run.stop();
-      await flushPromises();
+    [3_200, 0],
+    [64_000, 2_000 - 1 / 16],
+    [64_000, 2_000],
+    [32_320, 2_000 - 1 / 16],
+    [32_320, 2_000],
+    [32_320, 2_020],
+    [65_536, 3_800],
+    [38_080, 1_960],
+    [98_880, 5_920],
+    [96_000, 2_000 + 1 / 16],
+    [96_000, 2_000],
+    [96_000, 2_000 - 1 / 16],
+    [144_000, 3_000 + 1 / 16],
+    [144_000, 3_000],
+    [144_000, 3_000 - 1 / 16],
+  ])('%i 个样本、进度 %f ms 不提前切换', async (samples, processedMs) => {
+    const recording = recordingForRun();
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    await run.start();
+    await readySocket();
+    const stream = mocks.streams[0]!;
+    Object.assign(stream, { supportsAudioProgress: true });
+    mocks.audioListener?.({ base64: Buffer.alloc(samples * 2).toString('base64') });
+    mocks.handlers[0]?.onAudioProgress?.({ processedAudioMs: 200 + processedMs });
+    await run.stop();
+    await flushPromises();
 
-      expect(recording.recover).toHaveBeenCalledTimes(fallback ? 2 : 0);
-      expect(stream.finish).toHaveBeenCalledTimes(fallback ? 0 : 1);
-      await run.cancel();
-    },
-  );
+    expect(recording.recover).toHaveBeenCalledTimes(0);
+    expect(stream.finish).toHaveBeenCalledTimes(1);
+    await run.cancel();
+  });
 
   it.each(['realtime', 'file', 'file-error', 'realtime-error', 'empty-file'] as const)(
     '到达阈值后并行等待：%s',
@@ -2730,8 +2728,56 @@ describe('实时 / 文件 ASR 诊断（run 终态事件信封）', () => {
   });
 });
 
+it.each(['audio', 'final', 'valid'])(
+  'checks the stream receipt before claiming realtime: %s',
+  async (kind) => {
+    const recording = recordingForRun();
+    vi.mocked(recording.recover).mockImplementation(() => new Promise(() => {}));
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    void run.result.catch(() => undefined);
+    await run.start();
+    const socket = await readySocket();
+    await vi.waitFor(() => expect(mocks.streams).toHaveLength(1));
+    const stream = mocks.streams[0]!;
+    mocks.audioListener?.({ base64: FRAME });
+    mocks.handlers[0]?.onFinal?.({ text: '不要' });
+    vi.mocked(stream.finish).mockImplementationOnce(async () => {
+      mocks.handlers[0]?.onFinal?.({ text: '转账。' });
+      const bytes = vi
+        .mocked(stream.sendAudio)
+        .mock.calls.reduce((n, [pcm]) => n + pcm.byteLength, 0);
+      mocks.handlers[0]?.onEnd?.({
+        reason: 'finalized',
+        audioBytes: bytes - (kind === 'audio' ? 2 : 0),
+        durationMs: 100,
+        finalCount: kind === 'final' ? 3 : 2,
+      });
+      return 'finalized';
+    });
+    await run.stop();
+    const sent = () => socket.sent.map((m) => JSON.parse(String(m)));
+    if (kind === 'valid') {
+      await vi.waitFor(() => expect(sent().filter((m) => m.type === 'stop')).toHaveLength(1));
+      expect(
+        sent()
+          .filter((m) => m.type === 'transcript_final')
+          .map((m) => m.text)
+          .join(''),
+      ).toBe('不要转账。');
+      expect(recording.recover).not.toHaveBeenCalled();
+    } else {
+      await vi.waitFor(() => expect(recording.recover).toHaveBeenCalledOnce());
+      expect(sent().some((m) => m.type === 'stop')).toBe(false);
+    }
+    await run.cancel();
+  },
+);
+
 it.each(['尾部未决', '前段提前稳定', '分段截止空尾'] as const)(
-  '移动端%s时放弃不完整的实时结果，仅请求一次完整文件',
+  '移动端%s时仅在缺失结束信号时切换文件',
   async (kind) => {
     if (kind === '分段截止空尾')
       mocks.createVoiceRun.mockResolvedValueOnce({
@@ -2758,6 +2804,14 @@ it.each(['尾部未决', '前段提前稳定', '分段截止空尾'] as const)(
     mocks.handlers[0]?.onFinal?.({ text: 'Mac', endMs: 500 });
     if (kind === '尾部未决') mocks.handlers[0]?.onPartial?.({ text: 'mini 的时候', endMs: 1200 });
     await run.stop();
+    if (kind !== '分段截止空尾') {
+      await vi.waitFor(() =>
+        expect(socket.sent.map((m) => JSON.parse(String(m)).type)).toContain('stop'),
+      );
+      expect(recording.recover).not.toHaveBeenCalled();
+      await run.cancel();
+      return;
+    }
     await vi.waitFor(() => expect(recording.recover).toHaveBeenLastCalledWith());
     expect(recording.recover).toHaveBeenCalledTimes(2);
     expect(recording.recover).toHaveBeenNthCalledWith(1, true, expect.any(Function), false);

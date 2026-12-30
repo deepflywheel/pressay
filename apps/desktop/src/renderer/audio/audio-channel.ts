@@ -7,7 +7,6 @@ import type {
   EncryptedContext,
 } from '@pressay/contracts';
 import {
-  TranscriptCoverage,
   transcriptMessage,
   recoverTranscript,
   awaitPrimarySpeechReady,
@@ -214,11 +213,7 @@ export class AudioChannel {
   private readonly recording: RunRecording;
   private recoveryDiff: ReturnType<typeof compareRecovery>;
   private recoveryMatched?: boolean;
-  private checkedCoverage = false;
   private knownAudioGap = false;
-  private readonly coverage = new TranscriptCoverage(
-    (BOUNDARY_SILENCE.length * 500) / AUDIO_FORMAT.sampleRateHz,
-  );
   private unsafeRealtime = false;
   private fileOnly = false;
   private fileTrigger?: SpeechAttemptTiming['trigger'];
@@ -1390,13 +1385,6 @@ export class AudioChannel {
   }
 
   private sendTranscript(message: TranscriptMessage): void {
-    if (message.type !== 'asr_started')
-      this.coverage.transcript(
-        message.type === 'transcript_final',
-        message.text ?? '',
-        message.endMs,
-        message.startMs,
-      );
     if (message.type === 'transcript_partial') {
       this.segmentedPendingText = message.text ?? '';
       if (this.ticket?.config.flow) return;
@@ -1510,7 +1498,6 @@ export class AudioChannel {
     const accepted = Math.min(realSampleCount, SPEECH_RECORDING_MAX_SAMPLES - this.capturedSamples);
     if (accepted <= 0) return;
     if (accepted < realSampleCount) frame.fill(0, accepted * 2);
-    this.coverage.audio(frame, accepted);
     this.capturedSamples += accepted;
     this.recording.push(frame, accepted);
     if (this.closed) return;
@@ -1630,11 +1617,6 @@ export class AudioChannel {
         sampleRateHz: AUDIO_FORMAT.sampleRateHz,
       });
       this.filePendingAudioMs = Math.round(pending);
-      if (pending >= SPEECH_FALLBACK.maxPendingChunks * SPEECH_FALLBACK.chunkMs) {
-        this.fileTrigger = 'lag';
-        this.useFileOnly();
-        return;
-      }
     }
     this.stopStarted = true;
     this.phase = 'finishing';
@@ -1696,15 +1678,10 @@ export class AudioChannel {
     )
       return;
     if (result === 'incomplete') return this.rejectIncomplete('receipt_mismatch');
-    if (result === 'finalized') {
-      this.checkedCoverage = true;
-      const reason = this.coverage.rejectionReason(false, this.segmentedPendingText);
-      if (reason) return this.rejectIncomplete(reason);
-      if (!this.hasStableText() && this.filePending) {
-        this.reportRealtimeAsr('finish', 'empty');
-        this.useFileOnly();
-        return;
-      }
+    if (result === 'finalized' && !this.hasStableText() && this.filePending) {
+      this.reportRealtimeAsr('finish', 'empty');
+      this.useFileOnly();
+      return;
     }
     if (result !== 'finalized') {
       this.reportRealtimeAsr('finish', result === 'timeout' ? 'timeout' : 'error');
@@ -1901,8 +1878,6 @@ export class AudioChannel {
     const provider = this.streamProvider ?? this.ticket?.speechProvider;
     this.reportDiagnostic({
       event: 'recovery_decision',
-      ...(reason === 'pending_preview' ? this.coverage.previewEvidence : {}),
-      ...(reason === 'internal_gap' || reason === 'voiced_tail' ? this.coverage.gapEvidence : {}),
       stage,
       reason,
       action,
@@ -1925,9 +1900,6 @@ export class AudioChannel {
       ...(this.recoveryMatched !== undefined ? { recoveryMatched: this.recoveryMatched } : {}),
       ...(runtimeProfileLabel() === 'DEV'
         ? {
-            ...(this.checkedCoverage
-              ? { comparison: { ...this.coverage.comparison, rejected: this.unsafeRealtime } }
-              : {}),
             ...(this.recoveryDiff ? { recoveryDiff: this.recoveryDiff } : {}),
           }
         : {}),

@@ -26,18 +26,45 @@ import {
 /** Realtime ticket budget and file fallback budget, generated from the contracts. */
 export { SPEECH_FALLBACK, SPEECH_TICKET };
 
-/** Progress is local to one provider stream and includes the leading silence. */
-export class StreamProgress {
-  private processedMs = 0;
+// Native sends resolve asynchronously. Keep one tracker per socket, without
+// serializing audio behind each individual write acknowledgement.
+export class ProviderWrites {
+  private pending = 0;
+  private failed = false;
+  private complete: (() => void) | null = null;
 
-  update(ms: number, submittedMs: number): void {
-    if (Number.isFinite(ms) && ms > this.processedMs && ms <= submittedMs) this.processedMs = ms;
+  constructor(private readonly onFailure: () => void) {}
+
+  send(write: () => Promise<boolean>): void {
+    if (this.failed || this.complete) return;
+    this.pending++;
+    try {
+      write().then(
+        (ok: boolean) => this.settle(ok),
+        () => this.settle(false),
+      );
+    } catch {
+      this.settle(false);
+    }
   }
 
-  behind(provider: string, submittedMs: number, leadingMs: number): boolean {
-    if (provider !== 'soniox') return false;
-    const pending = submittedMs - Math.max(leadingMs, this.processedMs);
-    return pending >= SPEECH_FALLBACK.chunkMs * SPEECH_FALLBACK.maxPendingChunks;
+  get ended(): boolean {
+    return this.complete !== null;
+  }
+
+  finalize(done: () => void): void {
+    if (this.failed || this.complete) return;
+    this.complete = done;
+    if (this.pending === 0) done();
+  }
+
+  private settle(ok: boolean): void {
+    this.pending--;
+    if (this.failed) return;
+    if (!ok) {
+      this.failed = true;
+      this.onFailure();
+    } else if (this.pending === 0 && this.complete) this.complete();
   }
 }
 
