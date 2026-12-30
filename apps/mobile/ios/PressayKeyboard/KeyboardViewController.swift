@@ -190,7 +190,21 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     return input
   }
 
-  private var frozenScope: PressayRewriteScope?
+  private var frozenScope: PressayRewriteScope? {
+    didSet {
+      if frozenScope == nil {
+        rewriteAnchor = nil
+        rewriteWalkGeneration &+= 1
+      }
+    }
+  }
+  private var rewriteAnchor: (window: RewriteContext, changes: Int, host: Int)?
+
+  private func rewriteTargetMatches() -> Bool {
+    guard let anchor = rewriteAnchor, anchor.host == hostSessionGeneration,
+          anchor.changes == hostSelectionChangeCount else { return false }
+    return anchor.window == rewriteWindow()
+  }
   /** The run whose rewrite range is still being read (capture already runs since the release). */
   private var rewriteReadRequestId: String?
   /** The run that looked like listening from the release on: it keeps that look until the host app reports it. */
@@ -1292,12 +1306,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // The capture runs from now on: unless the host app must be woken first, the capsule looks like listening.
     rewriteListeningRequestId = hostWakeOnCommit ? nil : requestId
     transitionVoicePanel(to: .connecting)
+    let anchor = rewriteWindow()
     walkRewriteContext(rewriteScope) { [weak self] context in
       guard let self, self.activeRequestId == requestId, self.voiceConfirmedAtTicks == 0, !self.stopRequested else { return }
       let stopTicks = self.rewriteReadStopTicks
       self.rewriteReadRequestId = nil
       self.rewriteReadStopTicks = nil
-      guard let context else {
+      guard let context, self.rewriteWindow() == anchor,
+            !self.textDocumentProxy.hasText || !context.before.isEmpty || !context.selected.isEmpty || !context.after.isEmpty else {
         self.discardVoiceCandidate()
         self.showFailureNotice(self.localized("rewrite_range_unreadable"), opensApp: false, upgrade: false)
         return
@@ -1308,6 +1324,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         self.showFailureNotice(self.localized("rewrite_range_empty"), opensApp: false, upgrade: false)
         return
       }
+      guard range.text.utf16.count <= Self.rewriteWalkLimit else {
+        self.discardVoiceCandidate()
+        self.showFailureNotice(self.localized("rewrite_range_unreadable"), opensApp: false, upgrade: false)
+        return
+      }
+      self.rewriteAnchor = (anchor, self.hostSelectionChangeCount, self.hostSessionGeneration)
       self.frozenSelection = range.text
       self.frozenScope = rewriteScope
       self.commitRecording(atTicks: ticks)
@@ -1348,15 +1370,18 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * [rewriteWalkLimit], or the cursor cannot be put back.
    */
   private func walkRewriteContext(_ scope: PressayRewriteScope, completion: @escaping (RewriteContext?) -> Void) {
-    let proxy = textDocumentProxy
-    let originBefore = self.rewriteWindow().before
-    let originAfter = self.rewriteWindow().after
-    let selected = self.rewriteWindow().selected
+    let origin = rewriteWindow()
+    let host = hostSessionGeneration
+    let document = currentDocumentIdentifier
+    let originBefore = origin.before
+    let originAfter = origin.after
+    let selected = origin.selected
     guard selected.isEmpty else {
       completion(RewriteContext(before: originBefore, selected: selected, after: originAfter))
       return
     }
     rewriteWalkGeneration &+= 1
+    let generation = rewriteWalkGeneration
     let stopsAtBreak = scope == .paragraph
     func reachedBreak(_ window: String) -> Bool {
       stopsAtBreak && window.utf16.contains(where: PressayRewriteRangePolicy.isLineBreak)
@@ -1364,19 +1389,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // Backward, a paragraph starts at the line break before the last text gathered so far: on a blank line the walk
     // goes on over the blank lines up to the start of the last line with text (`PressayRewriteRangePolicy`).
     func reachedParagraphStart(_ gathered: String) -> Bool {
-      guard stopsAtBreak else { return false }
-      let units = Array(gathered.utf16)
-      guard let lastText = units.lastIndex(where: { !PressayRewriteRangePolicy.isWhitespace($0) }) else { return false }
-      return units[..<lastText].contains(where: PressayRewriteRangePolicy.isLineBreak)
+      stopsAtBreak && PressayRewriteRangePolicy.reachedParagraphStart(before: gathered, after: originAfter)
     }
-    // The window size at one position can differ with how the cursor got there: compare the text next to the cursor.
     let originBeforeEdge = String(originBefore.suffix(16))
     let originAfterEdge = String(originAfter.prefix(16))
     func atOrigin() -> Bool {
-      let before = self.rewriteWindow().before
-      let after = self.rewriteWindow().after
-      return before.hasSuffix(originBeforeEdge) && after.hasPrefix(originAfterEdge)
-        && before.isEmpty == originBefore.isEmpty && after.isEmpty == originAfter.isEmpty
+      self.rewriteWindow() == origin
     }
     func originTrace() -> String {
       let before = self.rewriteWindow().before
@@ -1445,22 +1463,20 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         completion(restored ? result : nil)
       }
     }
-    // Back at the origin after the backward walk. The text in between is known, so one move covers it; the windows
-    // at the origin confirm it. A host that does not take the long move leaves the cursor where it was (then the
-    // walk steps window by window as before) or somewhere unknown (for `all` the walk rewinds to the document start
-    // and steps from there).
+    // Never repeat an unconfirmed relative jump. An unchanged window can also mean repeated text.
     func returnToOrigin(_ back: Int, then: @escaping (Bool) -> Void) {
       let startBefore = self.rewriteWindow().before
       let startAfter = self.rewriteWindow().after
-      self.moveCursor(by: back, attempts: Self.rewriteJumpAttempts, until: atOrigin) { arrived in
+      self.moveCursor(by: back, until: atOrigin) { arrived in
         if arrived {
           then(true)
           return
         }
         let unmoved = self.rewriteWindow().before == startBefore && self.rewriteWindow().after == startAfter
         self.traceKeyPath("rewrite walk: one move \(back) to the origin not confirmed unmoved=\(unmoved) \(originTrace())")
-        if unmoved {
-          self.moveCursorInSteps(by: back, until: atOrigin, then: then)
+        if unmoved || generation != self.rewriteWalkGeneration || host != self.hostSessionGeneration ||
+          document != self.currentDocumentIdentifier || !self.keyboardVisible || self.secureInput {
+          then(false)
           return
         }
         guard !stopsAtBreak else {
@@ -1499,7 +1515,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           case .unexpected(let didMove):
             if didMove { moved += 1 }
             self.traceKeyPath("rewrite walk: empty window not at a line break")
-            finish(nil)
+            if generation == self.rewriteWalkGeneration, host == self.hostSessionGeneration,
+               document == self.currentDocumentIdentifier, self.keyboardVisible, !self.secureInput,
+               self.rewriteWindow().selected.isEmpty { finish(nil) } else { completion(nil) }
           }
         }
         return
@@ -1520,7 +1538,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         return
       }
       let step = window.utf16.count
-      moved += step
       moveCursor(by: step, until: {
         let now = self.rewriteWindow().before
         let count = min(16, window.count, now.count)
@@ -1529,9 +1546,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         guard confirmed else {
           self.traceKeyPath("rewrite walk: forward step \(step) not confirmed window=\(Self.walkTrace(window)) "
             + "now=\(Self.walkTrace(self.rewriteWindow().before))|\(Self.walkTrace(self.rewriteWindow().after))")
-          finish(nil)
+          completion(nil)
           return
         }
+        moved += step
         forward()
       }
     }
@@ -1539,6 +1557,13 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       let window = self.rewriteWindow().before
       if window.isEmpty || reachedParagraphStart(window + before) {
         before = window + before
+        if stopsAtBreak, originAfter.utf16.prefix(while: { !PressayRewriteRangePolicy.isLineBreak($0) })
+          .contains(where: { !PressayRewriteRangePolicy.isWhitespace($0) }) {
+          // Do not charge a preceding line in the same proxy window against the walk limit.
+          before = String(decoding: before.utf16.reversed().prefix(while: {
+            !PressayRewriteRangePolicy.isLineBreak($0)
+          }).reversed(), as: UTF16.self)
+        }
         // Back at the start of the range: return to the origin, then read forward from there.
         let back = -moved
         moved = 0
@@ -1563,15 +1588,15 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         return
       }
       let step = window.utf16.count
-      moved -= step
       self.traceKeyPath("rewrite walk: backward step \(-step) window=\(Self.walkTrace(window))")
       moveCursor(by: -step, overBreaks: window, until: { self.arrivedBehind(window, window: window) }) { confirmed in
         guard confirmed else {
           self.traceKeyPath("rewrite walk: backward step \(-step) not confirmed window=\(Self.walkTrace(window)) "
             + "now=\(Self.walkTrace(self.rewriteWindow().before))|\(Self.walkTrace(self.rewriteWindow().after))")
-          finish(nil)
+          completion(nil)
           return
         }
+        moved -= step
         backward()
       }
     }
@@ -1594,6 +1619,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    */
   private func stepOverHiddenBreak(then: @escaping (HiddenBreakStep) -> Void) {
     let start = rewriteWindow().before
+    let generation = rewriteWalkGeneration
+    let host = hostSessionGeneration
+    let document = currentDocumentIdentifier
     // Between two line breaks the step shows in no window: the break before the cursor stands for the one passed.
     let hidden = start.utf16.last.flatMap {
       PressayRewriteRangePolicy.isLineBreak($0) ? String(decoding: [$0], as: UTF16.self) : nil
@@ -1604,7 +1632,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       until: { self.rewriteWindow().before != start || !self.rewriteWindow().after.isEmpty }
     ) { moved in
       guard moved else {
-        then(self.rewriteWindow().before == start ? .end : .unexpected(didMove: true))
+        guard self.keyboardVisible, !self.secureInput, self.hostSessionGeneration == host,
+              self.currentDocumentIdentifier == document, self.rewriteWalkGeneration == generation,
+              self.rewriteWindow().selected.isEmpty else {
+          then(.unexpected(didMove: false))
+          return
+        }
+        let now = self.rewriteWindow()
+        then(now.before == start && now.after.isEmpty ? .end : .unexpected(didMove: true))
         return
       }
       let now = self.rewriteWindow().before
@@ -1668,8 +1703,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   private static let rewriteBreakProbeAttempts = 15
-  /** Polls for one long move back to the origin: fewer than a dropped move takes to be issued again. */
-  private static let rewriteJumpAttempts = 8
   private static let rewriteRewindLimit = 200
   /** Unseen line breaks in a row the forward walk steps over before it gives up. */
   private static let rewriteHiddenBreakLimit = 32
@@ -1684,18 +1717,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private func proxyTrace() -> String {
     let before = textDocumentProxy.documentContextBeforeInput
     let after = textDocumentProxy.documentContextAfterInput
-    return "before=\(before.map { Self.walkTrace(String($0.suffix(6))) } ?? "nil")/\(before?.utf16.count ?? -1) "
-      + "after=\(after.map { Self.walkTrace(String($0.prefix(6))) } ?? "nil")/\(after?.utf16.count ?? -1) "
+    return "before=\(before?.utf16.count ?? -1) after=\(after?.utf16.count ?? -1) "
       + "hasText=\(textDocumentProxy.hasText) notices=\(hostChangeCount)/\(hostSelectionChangeCount)"
   }
 
-  /**
-   * Move the cursor and wait until the proxy shows it `arrived`, then let it settle before the next move. On device a
-   * move issued right after another can be dropped: when the proxy still shows the old position and the host has
-   * reported no change after [rewriteMoveDropSeconds], the move is issued once more. Between two line breaks the
-   * window before the cursor is the same on both sides of a move: a move over `passed` (line breaks only) is then
-   * confirmed by the host's change notice alone.
-   */
+  /** Issue each relative move once. Delayed updates and repeated text can look like a dropped move. */
   private func moveCursor(
     by offset: Int,
     attempts: Int = rewriteCursorPollAttempts,
@@ -1704,12 +1730,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     then: @escaping (Bool) -> Void
   ) {
     let proxy = textDocumentProxy
-    let startBefore = self.rewriteWindow().before
-    let startAfter = self.rewriteWindow().after
+    let initial = rewriteWindow()
+    let startBefore = initial.before
     let startChanges = hostChangeCount
     let walk = rewriteWalkGeneration
     traceKeyPath("rewrite walk: issue \(offset) \(proxyTrace())")
-    let dropAttempts = Int(Self.rewriteMoveDropSeconds / Self.rewriteCursorPollSeconds)
     let host = hostSessionGeneration
     let document = currentDocumentIdentifier
     proxy.adjustTextPosition(byCharacterOffset: offset)
@@ -1725,7 +1750,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         then(true)
       }
     }
-    func poll(_ attempt: Int, reissued: Bool) {
+    func poll(_ attempt: Int) {
       DispatchQueue.main.asyncAfter(deadline: .now() + Self.rewriteCursorPollSeconds) { [weak self] in
         // A newer walk owns the cursor now.
         guard let self, self.keyboardVisible, !self.secureInput, walk == self.rewriteWalkGeneration,
@@ -1733,7 +1758,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           then(false)
           return
         }
-        if arrived() {
+        let current = self.rewriteWindow()
+        guard current.selected.isEmpty else {
+          then(false)
+          return
+        }
+        if current != initial && arrived() {
           self.traceKeyPath("rewrite walk: arrived \(offset) \(self.proxyTrace())")
           settled()
           return
@@ -1746,21 +1776,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           settled()
           return
         }
-        // A move the host reported was applied even when the windows look the same: issuing it again would overshoot.
-        let unmoved = !notified && self.rewriteWindow().before == startBefore
-          && self.rewriteWindow().after == startAfter
-        if unmoved, !reissued, attempt + 1 >= dropAttempts {
-          self.traceKeyPath("rewrite walk: move \(offset) dropped, reissued")
-          proxy.adjustTextPosition(byCharacterOffset: offset)
-          poll(0, reissued: true)
-        } else if attempt + 1 < attempts {
-          poll(attempt + 1, reissued: reissued)
+        if attempt + 1 < attempts {
+          poll(attempt + 1)
         } else {
           then(false)
         }
       }
     }
-    poll(0, reissued: false)
+    poll(0)
   }
 
   /**
@@ -1768,7 +1791,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * move past it is not applied), confirming each step before the next; `arrived` confirms the last one.
    */
   private func moveCursorInSteps(by total: Int, until arrived: @escaping () -> Bool, then: @escaping (Bool) -> Void) {
-    let proxy = textDocumentProxy
     var remaining = total
     func step() {
       let forward = remaining > 0
@@ -1799,6 +1821,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         : String(decoding: units[(units.count - size)...], as: UTF16.self)
       remaining -= forward ? size : -size
       let last = remaining == 0
+      let oldAfter = rewriteWindow().after
       let shifted: () -> Bool = {
         if forward {
           let now = self.rewriteWindow().before
@@ -1806,7 +1829,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           return count > 0 && now.hasSuffix(String(passed.suffix(count)))
             && self.rewriteWindow().after != window
         }
-        return self.arrivedBehind(passed, window: window)
+        let now = self.rewriteWindow()
+        return PressayRewriteRangePolicy.arrivedBehind(
+          passed: passed, window: window, before: now.before, after: now.after, previousAfter: oldAfter)
       }
       moveCursor(
         by: forward ? size : -size, overBreaks: forward || last ? nil : passed, until: last ? arrived : shifted
@@ -1834,17 +1859,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       passed: passed, window: window, before: rewriteWindow().before, after: rewriteWindow().after)
   }
 
-  /** A host window for the walk trace: its length in UTF-16 units and the text at both ends, line breaks visible. */
-  private static func walkTrace(_ text: String) -> String {
-    func visible(_ part: Substring) -> String {
-      part.replacingOccurrences(of: "\r", with: "\\r").replacingOccurrences(of: "\n", with: "\\n")
-        .replacingOccurrences(of: "\u{2029}", with: "\\p")
-    }
-    guard text.count > 24 else { return "\(text.utf16.count)[\(visible(text[...]))]" }
-    return "\(text.utf16.count)[\(visible(text.prefix(12)))…\(visible(text.suffix(12)))]"
-  }
+  /** Never include editor content in traces. */
+  private static func walkTrace(_ text: String) -> String { String(text.utf16.count) }
 
-  private static let rewriteMoveDropSeconds: TimeInterval = 0.2
   private static let rewriteMoveSettleSeconds: TimeInterval = 0.03
 
   /** Upper bound of a walked rewrite range in UTF-16 units, the same as the edit preview. */
@@ -2857,9 +2874,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         guard let self, self.activeRequestId == requestId, self.retryState == retry else { return }
         guard !running, self.keyboardVisible, !self.secureInput,
               self.voiceMode != .command || (self.retryOriginMatches() && self.currentDocumentIdentifier != nil &&
-                self.currentDocumentIdentifier == self.lastDocument && !self.writingContext.isEmpty &&
+                self.currentDocumentIdentifier == self.lastDocument && (self.frozenScope != nil ? self.rewriteTargetMatches() :
+                !self.writingContext.isEmpty &&
                 self.writingContext == self.readWritingContext() &&
-                (self.frozenSelection ?? "") == (self.textDocumentProxy.selectedText ?? "")) else {
+                (self.frozenSelection ?? "") == (self.textDocumentProxy.selectedText ?? ""))) else {
           self.abortActiveRun()
           return
         }
@@ -3121,10 +3139,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     )
     traceKeyPath("command write-back sameOrigin=\(sameOrigin) recorded=\(commandOrigin != nil) rebuilt=\(commandRunRestored) visible=\(keyboardVisible) scope=\(scope?.rawValue ?? "-")")
     if let scope {
-      // A rewrite range: the same scope recomputed around the cursor must be identical to the frozen material, with
-      // nothing selected now (a keyboard cannot select a range on iOS, so it moves the cursor and deletes instead).
+      // Only an unchanged selection covering the complete material can use native replacement.
       let present = keyboardVisible && !secureInput && sameOrigin
-      guard delivery == .replace, present else {
+      guard delivery == .replace, present, rewriteTargetMatches() else {
         landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
         return
       }
@@ -3136,10 +3153,17 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
               let context,
               let current = PressayRewriteRangePolicy.range(
                 scope: scope, before: context.before, selected: context.selected, after: context.after),
-              current.selected.isEmpty,
               PressayRewriteRangePolicy.matches(frozen: selection, current: current) else {
           self.traceKeyPath("rewrite range: recomputed range differs or unreadable")
           self.landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
+          return
+        }
+        if !current.selected.isEmpty {
+          guard self.rewriteTargetMatches() else {
+            self.landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
+            return
+          }
+          self.insertCommandResult(runId: runId, text: text, selection: selection, delivery: delivery)
           return
         }
         self.writeRewriteRange(runId: runId, range: current, scope: scope, text: text, selection: selection)
@@ -3153,16 +3177,19 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       keyboardPresent: keyboardVisible && !secureInput && sameOrigin && writingContext == readWritingContext()
     ) {
     case .replace, .insert:
-      // `insertText` Naturally replaces the current selection; inserts at the cursor position when there is no selection. It is determined that the current selection is the segment that needs to be moved (or there is no selection at all).
-      textDocumentProxy.insertText(text)
-      // The command's write is the latest voice write: undo puts the replaced selection back.
-      dictationUndo.recorded(text, removed: delivery == .replace ? selection ?? "" : "")
-      reportRunTerminal(name: "run_editable_inserted")
-      appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
-      resetVoiceControls(feedback: .success, resetAfter: 1.2)
+      insertCommandResult(runId: runId, text: text, selection: selection, delivery: delivery)
     case .landInHistory:
       landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
     }
+  }
+
+  private func insertCommandResult(runId: String, text: String, selection: String?, delivery: PressayCommandModePolicy.Delivery) {
+    textDocumentProxy.insertText(text)
+    // The command's write is the latest voice write: undo puts the replaced selection back.
+    dictationUndo.recorded(text, removed: delivery == .replace ? selection ?? "" : "")
+    reportRunTerminal(name: "run_editable_inserted")
+    appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
+    resetVoiceControls(feedback: .success, resetAfter: 1.2)
   }
 
   /** Never let an old callback write, copy, or reset the controls of another run. */

@@ -5,6 +5,7 @@
     <string name="action_stop_recording">Stop</string>
 
     <string name="status_inserted">Inserted</string>
+    <string name="rewrite_range_unreadable">Couldn’t read the text here. Try again</string>
     <string name="rewrite_range_empty">Nothing here to edit</string>
     <string name="recording_tap_to_finish">Tap again to finish</string>
 

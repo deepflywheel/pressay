@@ -688,6 +688,14 @@ struct PressayRewriteRange: Equatable {
  * A blank range is no material. Write-back recomputes the same scope and replaces only an identical text.
  */
 enum PressayRewriteRangePolicy {
+  static func reachedParagraphStart(before: String, after: String) -> Bool {
+    let units = Array(before.utf16)
+    let right = after.utf16.prefix { !isLineBreak($0) }
+    if right.contains(where: { !isWhitespace($0) }) { return units.contains(where: isLineBreak) }
+    guard let last = units.lastIndex(where: { !isWhitespace($0) }) else { return false }
+    return units[..<last].contains(where: isLineBreak)
+  }
+
   /// A fresh proxy window must still end at the frozen material after cursor movement settles.
   static func atMaterialEnd(
     range: PressayRewriteRange, scope: PressayRewriteScope, before: String, selected: String, after: String
@@ -718,7 +726,7 @@ enum PressayRewriteRangePolicy {
     // A blank line: from the start of the last line above it with text, up to the cursor.
     guard let last = before.lastIndex(where: { !$0.isWhitespace }) else { return nil }
     // Swift folds "\r\n" into one Character; any of these ends the line above.
-    let breaks: Set<Character> = ["\n", "\r", "\r\n", "\u{2029}"]
+    let breaks: Set<Character> = ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"]
     let lineStart = before[..<last].lastIndex(where: breaks.contains).map { before.index(after: $0) } ?? before.startIndex
     return trimmed(head: String(before[lineStart...]), selected: "", tail: "")
   }
@@ -772,6 +780,7 @@ enum PressayRewriteRangePolicy {
   /** Write-back: the recomputed range must be identical, unit for unit, to the frozen material. */
   static func matches(frozen: String?, current: PressayRewriteRange?) -> Bool {
     guard let frozen, !frozen.isEmpty, let current else { return false }
+    guard current.selected.isEmpty || current.selected.utf16.elementsEqual(frozen.utf16) else { return false }
     return current.text.utf16.elementsEqual(frozen.utf16)
   }
 
@@ -781,8 +790,10 @@ enum PressayRewriteRangePolicy {
    * `passed`. When `passed` starts with a line break the cursor lands right before that break, where the iOS proxy
    * shares nothing after the cursor: the changed before-window is the only sign.
    */
-  static func arrivedBehind(passed: String, window: String, before: String, after: String) -> Bool {
-    guard before != window else { return false }
+  static func arrivedBehind(
+    passed: String, window: String, before: String, after: String, previousAfter: String? = nil
+  ) -> Bool {
+    guard before != window || (previousAfter != nil && previousAfter != after && !after.isEmpty) else { return false }
     if after.isEmpty {
       guard let first = passed.utf16.first else { return false }
       return isLineBreak(first)
@@ -802,7 +813,7 @@ enum PressayRewriteRangePolicy {
   }
 
   static func isLineBreak(_ unit: UTF16.CodeUnit) -> Bool {
-    unit == 0x0A || unit == 0x0D || unit == 0x2029
+    unit == 0x0A || unit == 0x0D || unit == 0x2028 || unit == 0x2029
   }
 
   /// Whether one UTF-16 unit is whitespace (a line break included); surrogate halves are never whitespace.
