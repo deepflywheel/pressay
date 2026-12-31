@@ -178,12 +178,12 @@ cat >&2 <<'MSG'
 
 规则见仓库 the verification rules：
   - Web 与浏览器插件的 E2E 不动会话，直接在 host 跑，本钩子不拦；
-  - 桌面 App 走门禁入口 pnpm run verify --gate e2e（自动进 Tart 客机；没有客机的机器回退宿主并明说）；
+  - 桌面 App 走门禁入口 pnpm run verify（自动进 Tart 客机；没有客机的机器回退宿主并明说）；
     人工迭代用仓库内通道（它会自动确保 VM 存在并运行，不需要人接管）：
       pnpm run ops:e2e-vm run <目录> --build '<host 编译命令>' -- <VM 内要跑的命令>
     Pressay 桌面：
       pnpm run ops:e2e-vm run apps/desktop --build 'pnpm run build:e2e' -- npx playwright test
-  - iOS/Android 走仓库自己的宿主模拟器门禁（verify --gate ios-host 等），不直接调 xcodebuild test。
+  - iOS/Android 走仓库自己的宿主模拟器门禁（verify 等），不直接调 xcodebuild test。
   - 递归执行（pnpm -r、无 --filter 的 turbo run）看不出目标，请指明 --dir 或 --filter。
 
 其他命令：pnpm run ops:e2e-vm status | up | reset | shell | doctor

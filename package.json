@@ -58,15 +58,13 @@
     "devlog:report": "node scripts/runtime/run-local.mjs --strip-arg-separator --script devlog:report",
     "devlog:validate": "node scripts/runtime/run-local.mjs --script devlog:validate",
     "qa:devlog:replay": "node scripts/runtime/run-local.mjs --script qa:devlog:replay",
-    "verify": "node scripts/toolchain/scripts/verification.mjs pressay",
+    "verify": "node scripts/verify-pr.mjs",
     "package:production": "node scripts/runtime/run-local.mjs --script package:production",
     "deploy:run": "node scripts/runtime/run-local.mjs --script deploy:run",
     "publish:release": "node scripts/runtime/run-local.mjs --script publish:release",
     "publish:testflight": "node scripts/runtime/run-local.mjs --script publish:testflight",
     "publish:app-store": "node scripts/runtime/run-local.mjs --script publish:app-store",
     "eval:prompts": "node scripts/runtime/run-local.mjs --script eval:prompts",
-    "verify:attestation": "node scripts/runtime/run-local.mjs --script verify:attestation",
-    "verify:repository": "node scripts/runtime/run-local.mjs --script verify:repository",
     "ops:host-vm:provision": "node scripts/runtime/run-local.mjs --script ops:host-vm:provision",
     "ops:e2e-vm": "node scripts/runtime/run-local.mjs --script ops:e2e-vm",
     "ops:windows-host": "node scripts/runtime/run-local.mjs --script ops:windows-host",
@@ -101,9 +99,7 @@
     "vitest": "4.1.12",
     "yaml": "2.8.3"
   },
-  "dfVerification": "./scripts/verification/verify.mjs",
   "dfAcceptance": "./scripts/distribution/acceptance/acceptance.mjs",
-  "dfVerificationEntry": "scripts/toolchain/scripts/verification.mjs",
   "dfLocalScripts": {
     "dev": "cross-env CI=1 PNPM_CONFIG_REPORTER=append-only DEV_LOG_ENABLED=1 PRESSAY_CAPTURE=1 node ./scripts/development/dev-console.mjs run dev --ui=stream --log-order=stream --log-prefix=task --filter=@pressay/server --filter=@pressay/desktop --filter=@pressay/web --filter=@pressay/admin",
     "dev:stream": "cross-env CI=1 PNPM_CONFIG_REPORTER=append-only DEV_LOG_ENABLED=1 PRESSAY_CAPTURE=1 node ./scripts/toolchain/scripts/turbo.mjs run dev --ui=stream --log-order=stream --log-prefix=task --filter=@pressay/server --filter=@pressay/desktop --filter=@pressay/web --filter=@pressay/admin",
@@ -137,7 +133,6 @@
     "devlog:report": "cross-env DEV_LOG_DIR=artifacts/devlogs pnpm exec deepflywheel-devlog report --reporter ./scripts/devlog/reporter.mjs",
     "devlog:validate": "cross-env DEV_LOG_DIR=artifacts/devlogs pnpm exec deepflywheel-devlog validate",
     "qa:devlog:replay": "node ./scripts/qa/devlog-replay-runner.mjs",
-    "verify:checks": "node scripts/verification/verify.mjs --product-checks",
     "package:production": "node ./scripts/toolchain/scripts/deployment/release.mjs prepare pressay",
     "deploy:run": "node ./scripts/toolchain/scripts/deployment/release.mjs deploy pressay",
     "publish:release": "node scripts/distribution/publish-release.mjs",
@@ -146,13 +141,11 @@
     "publish:app-store": "node scripts/distribution/publish-ios-app-store.mjs",
     "eval:prompts": "node apps/server/scripts/prompt-test/run.mjs",
     "test:release": "vitest run --config config/vitest.release.config.mjs --reporter=dot",
-    "verify:attestation": "pnpm --filter \"@pressay/mobile^...\" --filter \"@pressay/desktop^...\" --sort --if-present run build && node scripts/runtime/run-local.mjs --script test:release && node scripts/runtime/run-local.mjs --script verify:attestation:bundles",
-    "verify:attestation:bundles": "pnpm --filter @pressay/mobile run test:bundle-scope && pnpm --filter @pressay/desktop run test:bundle-scope",
-    "verify:attestation:prepared": "node scripts/runtime/run-local.mjs --script test:release && node scripts/runtime/run-local.mjs --script verify:attestation:bundles",
-    "verify:repository": "node --test tests/repository/*.test.mjs",
     "ops:host-vm:provision": "node scripts/toolchain/scripts/host-vm/provision.mjs",
     "ops:e2e-vm": "bash scripts/toolchain/scripts/e2e-vm/df-macos-e2e",
     "ops:windows-host": "node scripts/toolchain/scripts/windows-host/cli.mjs",
-    "ops:attest": "node scripts/distribution/transaction/attestation.mjs"
+    "ops:attest": "node scripts/distribution/transaction/attestation.mjs",
+    "test:repository": "node --test tests/repository/*.test.mjs",
+    "test:bundle-scope": "pnpm --filter @pressay/mobile run test:bundle-scope && pnpm --filter @pressay/desktop run test:bundle-scope"
   }
 }

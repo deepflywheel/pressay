@@ -3,7 +3,18 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
-vi.mock('node:child_process', () => ({ spawnSync: spawn }));
+vi.mock('node:child_process', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  spawnSync: spawn,
+}));
+vi.mock('../toolchain/scripts/verification.mjs', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  assertToolchain: vi.fn(),
+  executeVerificationStep: (step: { gateId: string }) => ({
+    status: spawn('gate', [step.gateId]).status === 0 ? 'passed' : 'failed',
+    exitCode: 0,
+  }),
+}));
 
 beforeEach(() => {
   vi.resetModules();
@@ -21,20 +32,19 @@ it('正式 App Store 发布先核对完整条款再运行生命周期和真机�
     expect.stringMatching(/ios-review\/index\.mjs$/u),
     'submit',
   ]);
-  expect(calls[1][1]).toEqual([
-    expect.stringMatching(/scripts\/verification\.mjs$/u),
-    'pressay',
-    '--gate',
+  expect(calls.slice(1, 4).map((call) => call[1][0])).toEqual([
+    'environment',
+    'preflight',
     'ios-ticket-lifecycle',
   ]);
-  expect(calls[2][1][0]).toMatch(/verify-ios-physical-device\.mjs$/u);
-  expect(calls[3][1]).toEqual([
+  expect(calls[4][1][0]).toMatch(/verify-ios-physical-device\.mjs$/u);
+  expect(calls[5][1]).toEqual([
     fileURLToPath(new URL('./transaction/attestation.mjs', import.meta.url)),
     'check',
     '--platforms',
     'ios',
   ]);
-  expect(calls[4][1][1]).toBe('sync');
+  expect(calls[6][1][1]).toBe('sync');
   expect(calls.some((call) => call[1][0].endsWith('/release-ios.mjs'))).toBe(false);
   expect(calls.some((call) => call[1].includes('submit-review'))).toBe(true);
 });
@@ -58,10 +68,12 @@ it('条款门禁失败时停止正式发布，不构建、不上传、不提交�
 });
 
 it('生命周期门禁失败时不继续真机检查或外部动作', async () => {
-  spawn.mockReturnValueOnce({ status: 0 }).mockReturnValueOnce({ status: 1 });
+  spawn.mockImplementation((_node, [name]) => ({
+    status: name === 'ios-ticket-lifecycle' ? 1 : 0,
+  }));
 
-  await expect(import('./publish-ios-app-store.mjs')).rejects.toThrow(/执行失败/u);
-  expect(spawn).toHaveBeenCalledTimes(2);
+  await expect(import('./publish-ios-app-store.mjs')).rejects.toThrow(/ios-ticket-lifecycle/u);
+  expect(spawn).toHaveBeenCalledTimes(4);
 });
 
 it('产品提审入口只复用已验证的候选', () => {

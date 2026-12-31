@@ -273,6 +273,16 @@ export function pullRequestScope(base, head, packages, gitRoot) {
   const files = git(['diff', '--no-renames', '--name-only', '-z', base, head])
     .split('\0')
     .filter(Boolean);
+  // On main or without a usable comparison, prove the complete candidate.
+  if (!files.length)
+    return {
+      full: true,
+      apps: Object.keys(appPlatforms),
+      platforms: ['android', 'ios', 'macos', 'windows'],
+      productPackages: [],
+      attestation: true,
+      reasons: { full: [] },
+    };
   const aliasesOnly =
     files.includes('package.json') &&
     harmonyAliasesOnly(

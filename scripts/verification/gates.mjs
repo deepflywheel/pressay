@@ -35,10 +35,9 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['worktree'],
     requiresPreflight: true,
     localCi: true,
-    humanVisible: true,
     rawCommand: {
-      command: 'pnpm',
-      args: ['exec', 'node', 'scripts/runtime/run-local.mjs', '--script', 'verify:checks'],
+      command: 'node',
+      args: ['scripts/verification/verify.mjs'],
     },
   }),
   gate({
@@ -50,7 +49,6 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['worktree'],
     requiresPreflight: true,
     localCi: true,
-    humanVisible: true,
     rawCommand: {
       command: 'pnpm',
       args: ['--dir', 'apps/web', 'run', 'test:e2e'],
@@ -66,7 +64,6 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['ios-host', 'worktree'],
     requiresPreflight: true,
     localCi: true,
-    humanVisible: true,
     rawCommand: {
       command: 'pnpm',
       args: ['--dir', 'apps/mobile', 'run', 'test:ios:xctest'],
@@ -83,7 +80,6 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['ios-host', 'worktree'],
     requiresPreflight: true,
     localCi: false,
-    humanVisible: false,
     rawCommand: {
       command: 'pnpm',
       args: ['--dir', 'apps/mobile', 'run', 'test:ios:ticket-lifecycle'],
@@ -97,7 +93,6 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['df-macos-host', 'macos-desktop', 'worktree'],
     requiresPreflight: true,
     localCi: true,
-    humanVisible: true,
     rawCommand: {
       command: 'node',
       args: ['scripts/toolchain/scripts/host-vm/run.mjs'],
@@ -112,7 +107,6 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['windows-host', 'worktree'],
     requiresPreflight: true,
     localCi: true,
-    humanVisible: true,
     rawCommand: {
       command: 'pnpm',
       args: ['--dir', 'apps/desktop', 'run', 'test:windows-host'],
@@ -127,7 +121,6 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['windows-host', 'worktree'],
     requiresPreflight: true,
     localCi: false,
-    humanVisible: true,
     rawCommand: {
       command: 'pnpm',
       args: ['run', 'package:win:offline-test'],
@@ -141,7 +134,6 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['df-macos-e2e', 'macos-desktop', 'worktree'],
     requiresPreflight: true,
     localCi: false,
-    humanVisible: true,
     rawCommand: {
       command: 'node',
       args: ['apps/desktop/scripts/mac-package/run-mac-update-smoke.mjs'],
@@ -155,7 +147,6 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     resources: ['df-macos-e2e', 'macos-desktop', 'worktree'],
     requiresPreflight: true,
     localCi: true,
-    humanVisible: true,
     rawCommand: {
       command: 'node',
       args: ['scripts/verification/e2e/run-desktop-e2e.mjs'],
@@ -196,11 +187,6 @@ export function pressayReleaseVerificationApps(platforms = null) {
   ].sort();
 }
 
-export function pressayGateDefinitionsForTarget(target, platforms = null) {
-  const ids = target === 'release' ? PRESSAY_RELEASE_GATE_IDS : [target];
-  return ids
-    .map(pressayGateById)
-    .filter(
-      (definition) => target !== 'release' || includesPressayReleaseGate(definition, platforms),
-    );
+export function releaseGates(platforms = null) {
+  return PRESSAY_GATE_DEFINITIONS.filter((gate) => includesPressayReleaseGate(gate, platforms));
 }

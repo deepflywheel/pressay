@@ -184,7 +184,7 @@ export function assertParentLockContext(
   }
   for (const lock of lockPaths) {
     if (!ancestors.some((command) => command.startsWith(`${LOCKF} -k ${lock} `))) {
-      throw new Error(`平台 workload 缺少资源锁 ${lock}；请通过产品 verify --gate 执行`);
+      throw new Error(`平台 workload 缺少资源锁 ${lock}；请通过产品 verify 执行`);
     }
   }
 }

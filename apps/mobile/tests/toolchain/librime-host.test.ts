@@ -17,7 +17,7 @@ it('局部插桩仅构建模拟器 ABI，完整验证与发布保留四种架构
   expect(instrumentationArchitectures('arm64-v8a', pr)).toEqual([
     '-PreactNativeArchitectures=arm64-v8a',
   ]);
-  for (const env of [{}, { DF_PR_HEAD: 'head' }, { ...pr, DF_PRESSAY_FULL_CHECKS: '1' }])
+  for (const env of [{}, { DF_PR_HEAD: 'head' }, { ...pr, DF_PRESSAY_RELEASE_TESTS: '1' }])
     expect(instrumentationArchitectures('arm64-v8a', env)).toEqual([]);
   expect(androidBuildAbis(undefined)).toEqual(['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']);
   expect(androidBuildAbis('arm64-v8a')).toEqual(['arm64-v8a']);

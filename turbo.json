@@ -96,18 +96,6 @@
       "dependsOn": ["^verify"],
       "outputs": ["dist/**", "build/**", ".next/**", "!.next/cache/**"]
     },
-    "build:library": {
-      "cache": false,
-      "dependsOn": ["^build:library"]
-    },
-    "verify:prepared": {
-      "cache": false,
-      "dependsOn": ["build:library", "^verify:prepared"]
-    },
-    "verify:contracts": {
-      "cache": true,
-      "dependsOn": ["^build", "^verify:contracts"]
-    },
     "clean": {
       "cache": false
     },
