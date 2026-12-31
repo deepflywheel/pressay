@@ -43,7 +43,12 @@ const quote =
     ? (value) => '"' + value.replaceAll('"', '\\"') + '"'
     : (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 command += args.map((value) => ' ' + quote(value)).join('');
-const child = spawn(command, { shell: true, stdio: 'inherit', env: localEnvironment() });
+// The dev matrix invokes this runner directly, without pnpm adding workspace tools to PATH.
+const env = localEnvironment();
+const bin = path.join(codeRoot, 'node_modules', '.bin');
+const inherited = process.env.PATH?.split(path.delimiter) ?? [];
+env.PATH = [bin, ...inherited.filter((entry) => entry !== bin)].join(path.delimiter);
+const child = spawn(command, { shell: true, stdio: 'inherit', env });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
 child.on('error', (error) => {
   console.error(error.message);
