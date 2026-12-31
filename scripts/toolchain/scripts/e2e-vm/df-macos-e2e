@@ -582,13 +582,13 @@ validate_guest_seed() {
   fi
 }
 
+seed_image() {
+  if [[ "${DF_BUILD_CACHE:-}" == off && "$1" != identity ]]; then return 0; fi
+  node "$REPO_ROOT/scripts/development/cache/guest-seed.mjs" "$@"
+}
+
 base_instance_id() {
-  local vm_dir="$TART_HOME/vms/$BASE_VM"
-  [[ -f "$vm_dir/config.json" && -f "$vm_dir/disk.img" ]] || die "黄金 OS seed 文件不完整：$BASE_VM"
-  {
-    shasum -a 256 "$vm_dir/config.json"
-    stat -f 'disk_inode=%i disk_mtime=%m disk_size=%z' "$vm_dir/disk.img"
-  } | shasum -a 256 | awk '{print $1}'
+  seed_image identity
 }
 
 resolve_base_os_build() {
@@ -736,6 +736,9 @@ build_seed_cache() {
     || die "candidate seed 验证失败"
   [[ "$(dependency_input_hash "$host_repo")" == "$ACTIVE_SEED_INPUT" ]] \
     || die "构建 seed 期间安装输入发生变化；拒绝发布"
+  # Populate the system module cache in the candidate. The formal runner
+  # still imports these modules and executes every real window probe.
+  gssh "/usr/bin/swift -e 'import CoreGraphics; import Foundation'"
   phase seed-stop
   gssh sync
   stop_vm "$candidate" || die "candidate seed 未能停止"
@@ -756,6 +759,7 @@ build_seed_cache() {
   # The immutable cache has been stopped and released. Testing can only contaminate this clone. The termination will still be terminated by the trap.
   PREPARED_RUNNER_VM="$proof"
   write_cache_attestation "$attestation" publish
+  seed_image publish "$ACTIVE_SEED_FULL" "$attestation" || warn "Could not export the verified seed"
   log "依赖 cache 已发布；base 从未删除或改写"
 }
 
@@ -777,6 +781,9 @@ ensure_seed_cache() {
     "$ACTIVE_SEED_PNPM" "$ACTIVE_SEED_OS" "$ACTIVE_SEED_LOCK" "$ACTIVE_BASE_INSTANCE")"
   ACTIVE_CACHE_VM="$(cache_vm_for "$ACTIVE_SEED_FULL")"
   attestation="$(cache_attestation_for "$ACTIVE_SEED_FULL")"
+  if [[ ! -e "$attestation" ]]; then
+    seed_image restore "$ACTIVE_SEED_FULL" "$attestation" || warn "Shared seed rejected, using local preparation"
+  fi
   ACTIVE_SEED_ELECTRON="$(attestation_value electron "$attestation" || true)"
   if ! vm_exists "$ACTIVE_CACHE_VM" || [[ -z "$ACTIVE_SEED_ELECTRON" || "$(attestation_value full_hash "$attestation" || true)" != "$ACTIVE_SEED_FULL" ]]; then
     build_seed_cache "$host_repo" "$repo_key"

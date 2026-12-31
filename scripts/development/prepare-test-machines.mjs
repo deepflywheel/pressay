@@ -1,3 +1,4 @@
+import { imageIdentity, recordBase } from './cache/guest-seed.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -36,6 +37,7 @@ export function prepareTestMachines({
     const machine = JSON.parse(listing.stdout).find((vm) => (vm.Name ?? vm.name) === name);
     if (!machine || String(machine.State ?? machine.state).toLowerCase() !== 'stopped')
       throw Error(`测试镜像 ${name} 必须停止后才能物化`);
+    const original = name === 'df-macos-e2e-base' ? imageIdentity(source) : null;
     const stage = target + `.${process.pid}.tmp`;
     fs.mkdirSync(stage, { recursive: true });
     try {
@@ -56,6 +58,7 @@ export function prepareTestMachines({
         fs.rmSync(target, { recursive: true, force: true });
         throw Error('测试镜像身份初始化失败');
       }
+      if (original) recordBase(targetHome, source, original);
       console.log(`[machines] 已物化 ${name} 到产品 artifacts/tart`);
     } finally {
       fs.rmSync(stage, { recursive: true, force: true });

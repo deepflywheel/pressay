@@ -16,7 +16,8 @@ function check(script) {
 }
 check('locales:check');
 const javascript = () => ['lint', 'typecheck', 'test:coverage'].forEach(check);
-if (mobileExecution().parallel) {
+if (process.argv.includes('--copy-only')) javascript();
+else if (mobileExecution().parallel) {
   const start = performance.now();
   const native = new Promise((resolve, reject) => {
     const child = spawn('pnpm', ['run', 'test:native'], {

@@ -85,12 +85,16 @@ async function main() {
   let vm = null,
     failure = null,
     exitCode = 1,
+    snapshot,
     owned = true;
   const cleanup = () => {
     if (!owned) return;
     const errors = [];
     for (const action of [
       () => stopVm(RUNNER_VM),
+      () => {
+        if (snapshot) rmSync(snapshot, { recursive: true, force: true });
+      },
       () => vm?.kill('SIGTERM'),
       () => {
         if (!keep && tart(['delete', RUNNER_VM], { stdio: 'ignore' }).status !== 0)
@@ -119,6 +123,13 @@ async function main() {
     const exchange = path.join(repoRootPath(), 'artifacts/commands/verify/host-vm', RUNNER_VM);
     mkdirSync(exchange, { recursive: true });
     vm = startVm(RUNNER_VM, exchange);
+    // Only host-local work overlaps guest boot. No guest action precedes the
+    // interactive-session and clipboard isolation checks.
+    prepareHost();
+    snapshot = mkdtempSync(path.join(exchange, 'run-'));
+    const archive = path.join(snapshot, 'workspace.tar');
+    const metrics = packHostWorkspace(repoRootPath(), archive);
+    console.log('[host-vm:archive]', JSON.stringify(metrics));
     const ip = guestIp(RUNNER_VM);
     console.log(`[host-vm] 客机 ${ip}（需要肉眼观察时连 vnc://${ip}）`);
     await waitForSsh(ip, { name: RUNNER_VM });
@@ -129,8 +140,9 @@ async function main() {
 
     isolateGuestClipboard(ip);
     console.log('[host-vm] 剪贴板隔离已确认：共享关闭，客机同步代理已停用');
-    prepareHost();
-    prepareGuestWorkspace(ip, exchange);
+    prepareGuestWorkspace(ip, exchange, archive);
+    rmSync(snapshot, { recursive: true, force: true });
+    snapshot = undefined;
     console.log('[host-vm] 执行宿主独占用例');
     const result = guestExec(ip, command, { gui: true, stdio: 'inherit', retryHandshake: true });
     exitCode = result.status ?? 1;
@@ -177,26 +189,17 @@ function prepareHost() {
 }
 
 /** The shared mount is only used as an input and evidence channel; real-time file read/write operations must occur on the client's local disk. */
-function prepareGuestWorkspace(ip, inputs) {
-  const product = repoRootPath();
-  const snapshot = mkdtempSync(path.join(inputs, 'run-'));
+function prepareGuestWorkspace(ip, inputs, archive) {
   const target = GUEST_WORKSPACE;
-  try {
-    const archive = path.join(snapshot, 'workspace.tar');
-    const metrics = packHostWorkspace(product, archive);
-    console.log('[host-vm:archive]', JSON.stringify(metrics));
-    const guestArchive = `${GUEST_REPO}/${path.relative(inputs, archive)}`;
-    const result = guestExec(
-      ip,
-      `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(guestArchive)} -C ${shellQuote(target)} && ` +
-        `node ${shellQuote(`${target}/scripts/repository/host-inputs.mjs`)} && ` +
-        `node ${shellQuote(`${target}/apps/desktop/scripts/desktop-artifacts.mjs`)} prepare`,
-      { stdio: 'inherit', retryHandshake: true },
-    );
-    if (result.status !== 0) throw new Error('宿主客机本地产品副本准备失败');
-  } finally {
-    rmSync(snapshot, { recursive: true, force: true });
-  }
+  const guestArchive = `${GUEST_REPO}/${path.relative(inputs, archive)}`;
+  const result = guestExec(
+    ip,
+    `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(guestArchive)} -C ${shellQuote(target)} && ` +
+      `node ${shellQuote(`${target}/scripts/repository/host-inputs.mjs`)} && ` +
+      `node ${shellQuote(`${target}/apps/desktop/scripts/desktop-artifacts.mjs`)} prepare`,
+    { stdio: 'inherit', retryHandshake: true },
+  );
+  if (result.status !== 0) throw new Error('宿主客机本地产品副本准备失败');
 }
 
 function runCurrentHost() {

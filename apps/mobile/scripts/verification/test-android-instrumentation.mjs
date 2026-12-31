@@ -6,7 +6,7 @@ import { unitTasks, instrumentationArchitectures } from './android-tasks.mjs';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import { homedir, tmpdir } from 'node:os';
+import { availableParallelism, homedir, tmpdir, totalmem } from 'node:os';
 import path from 'node:path';
 import { androidGradleOutputs, androidQaApk } from '../mobile-artifacts.mjs';
 
@@ -215,6 +215,14 @@ try {
     [
       '--project-dir',
       androidDir,
+      // Independent Gradle projects can overlap on large builders. Each
+      // external native build also owns a Ninja pool, so cap Gradle workers.
+      ...(combined &&
+      process.platform === 'darwin' &&
+      availableParallelism() >= 16 &&
+      totalmem() >= 48 * 1024 ** 3
+        ? ['--parallel', '--max-workers=4']
+        : []),
       ...(combined ? unitTasks : []),
       ...instrumentationArchitectures(expectation.abi, process.env),
       ':app:assembleProductionQa',
@@ -223,7 +231,7 @@ try {
     ],
     {
       cwd: androidDir,
-      env,
+      env: { ...env, DF_PRESSAY_TEST_LIBRARIES: '1' },
       stdio: 'inherit',
       timeout: combined ? 1_800_000 : 600_000,
     },
