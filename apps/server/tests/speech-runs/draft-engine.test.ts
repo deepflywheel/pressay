@@ -1574,6 +1574,38 @@ describe('口述尾句完整性', () => {
   };
   const patch = (text: string) => JSON.stringify(['insert_after', '<EOF>', text]);
   it.each([
+    [
+      'Sales rose by eight percent, oh no, it fell by eight percent.',
+      'Sales fell by eight percent.',
+    ],
+    ['Output fell by 12%, sorry, it rose by 12%.', 'Output rose by 12%.'],
+  ])(
+    'accepts an explicit direction correction with the same quantity: %s',
+    async (newRaw, good) => {
+      const calls: LlmRequest[] = [];
+      const model = runtime([patch(good)], calls);
+      const result = await formatDraftRevision({ ...first, newRaw }, model, model, null);
+      expect(result.formattedText).toBe(good);
+      expect(calls).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    'Sales rose by eight percent, then fell by eight percent.',
+    'Sales rose by eight percent, oh no, it fell by eight percent after tax.',
+    'Sales rose by eight percent, oh no, profit fell by eight percent.',
+    'Sales rose by eight percent, oh no, it fell by nine percent.',
+    'Sales rose by eight percent, oh no, it never fell by eight percent.',
+    'Sales rose by eight percent, oh no, it fell by eight percent. Do not publish.',
+  ])('still checks independent facts and constraints: %s', async (newRaw) => {
+    const calls: LlmRequest[] = [];
+    const model = runtime([patch('Sales fell by eight percent.'), patch(newRaw)], calls);
+    const result = await formatDraftRevision({ ...first, newRaw }, model, model, null);
+    expect(result.formattedText).toBe(newRaw);
+    expect(calls[1]?.messages.at(-1)?.content).toContain('unconsumed_raw');
+  });
+
+  it.each([
     [source, short, complete],
     [
       'Send the report, but do not include prices.',
