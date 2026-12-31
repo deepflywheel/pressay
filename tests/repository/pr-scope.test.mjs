@@ -521,3 +521,87 @@ test('局部格式检查使用整段 PR 基线，锁文件和全局格式配置�
     assert.ok(!full.some((step) => step.rawCommand.args.includes('--base')));
   }
 });
+
+test('Copy changes keep their checks and cannot narrow mixed native or unknown changes', () => {
+  const listing = 'apps/mobile/store/play-store/zh-CN.json';
+  const copy = 'apps/mobile/src/ui/generated-localizations.json';
+  for (const file of [listing, copy]) {
+    const gates = ids(plan(file));
+    assert.ok(gates.includes('mobile:verify') && gates.includes('test:release'));
+    assert.deepEqual(scope(file).platforms, []);
+    assert.equal(gates.includes('harmony'), file === copy);
+    assert.ok(!gates.includes('ios-host'));
+    const mobile = plan(file).find((step) => step.gateId === 'mobile:verify');
+    assert.equal(mobile.rawCommand.args.at(-1), file === copy ? 'verify:copy' : 'verify:listing');
+    if (file === copy) assert.equal(mobile.environment.DF_PRESSAY_PR_MOBILE_PLATFORMS, undefined);
+    assert.ok(ids(plan(file, 'apps/mobile/ios/Keyboard.swift')).includes('ios-host'));
+    assert.ok(ids(plan(file, 'apps/mobile/src/native/module.ts')).includes('harmony'));
+    assert.ok(scope(file, 'pnpm-lock.yaml').full);
+  }
+  assert.deepEqual(scope('apps/mobile/store/app-store/config.json').platforms, ['android', 'ios']);
+  assert.deepEqual(ids(plan('.github/workflows/notify-slack-on-pr-merge.yml')), [
+    'install',
+    'format:check',
+    'repository-tests',
+  ]);
+  assert.ok(scope('.github/workflows/pr-checks.yml').full);
+});
+
+test('Presentation-only E2E plans keep core flows and mixed changes select the entire suite', () => {
+  const help = 'apps/desktop/src/renderer/hub/settings/help-pane.tsx';
+  const homepage = 'apps/web/src/styles/home.css';
+  const args = (steps, id) => steps.find((step) => step.gateId === id).rawCommand.args;
+  assert.ok(args(plan(help), 'e2e').includes('--hub'));
+  assert.ok(!ids(plan(help)).includes('windows-helper'));
+  const mixed = plan(help, 'apps/desktop/src/main/ipc/register.ts');
+  assert.ok(ids(mixed).includes('windows-helper') && ids(mixed).includes('macos-host'));
+  assert.ok(!args(mixed, 'e2e').includes('--hub'));
+  const web = args(plan(homepage), 'web-e2e').at(-1);
+  for (const group of ['auth', 'billing', 'download', 'home', 'locale'])
+    assert.ok(new RegExp(web, 'u').test('browser/' + group + '/a.spec.ts'));
+  assert.equal(args(plan(homepage, 'apps/web/src/shared.ts'), 'web-e2e').at(-1), 'test:e2e');
+  const billing = args(plan('apps/web/src/react/billing.tsx'), 'web-e2e').at(-1);
+  assert.match('browser/billing/pricing.spec.ts', new RegExp(billing, 'u'));
+  assert.doesNotMatch('browser/home/home-spacing.spec.ts', new RegExp(billing, 'u'));
+  const full = plan(homepage, help, 'pnpm-lock.yaml');
+  assert.equal(args(full, 'web-e2e').at(-1), 'test:e2e');
+  assert.ok(!args(full, 'e2e').includes('--hub'));
+});
+
+test('Desktop version-only scope requires a content comparison', async () => {
+  const { desktopVersionOnly } = await import('../../scripts/verification/pr/scope.mjs');
+  const before = { version: '1.0.0', scripts: { verify: 'verify' } },
+    after = { ...before, version: '1.0.1' };
+  assert.ok(desktopVersionOnly(before, after));
+  assert.ok(!desktopVersionOnly(before, { ...after, scripts: {} }));
+  assert.ok(!desktopVersionOnly(before, before));
+  assert.deepEqual(scope('apps/desktop/package.json').platforms, ['macos', 'windows']);
+});
+
+test('Full CI never adopts scoped PR shortcuts', () => {
+  const steps = productVerificationPlan('pressay', { profile: 'full', packages });
+  assert.deepEqual(ids(steps), [
+    'app-deps-build',
+    'preflight',
+    'default',
+    'web-e2e',
+    'ios-host',
+    'macos-host',
+    'windows-helper',
+    'e2e',
+    'harmony',
+    'repository-tests',
+  ]);
+  assert.equal(
+    steps.find((step) => step.gateId === 'default').environment.DF_PRESSAY_FULL_CHECKS,
+    '1',
+  );
+  const args = steps.flatMap((step) => step.rawCommand.args);
+  assert.ok(!args.includes('--hub') && !args.includes('--copy-only'));
+  assert.deepEqual(steps.find((step) => step.gateId === 'web-e2e').rawCommand.args, [
+    '--dir',
+    'apps/web',
+    'run',
+    'test:e2e',
+  ]);
+});

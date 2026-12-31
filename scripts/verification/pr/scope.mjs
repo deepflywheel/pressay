@@ -12,6 +12,27 @@ const appPlatforms = {
   server: [],
   web: [],
 };
+// Only copy inputs that cannot change the native bridges or the platform projects.
+const listing =
+  /^store\/(?:app-store\/(?:en-US|zh-Hans|zh-Hant)|play-store\/(?:en-US|zh-CN|zh-TW))\.json$/u;
+const helpPane =
+  /^apps\/desktop\/src\/renderer\/hub\/(?:settings\/help-pane\.tsx|contact-dialog\.tsx|community\/(?:discord|wechat)\.png)$/u;
+const home =
+  /^apps\/web\/src\/(?:content\/home(?:-examples)?\.ts|styles\/home(?:-scenes|-privacy)?\.css|components\/home-(?:devices|modes|page|privacy)\.astro)$/u;
+
+// Static product copy and page-local views can use the transaction suite.
+// Shared CSS, account controls, routing and client libraries keep every matrix.
+const transactionPage =
+  /^apps\/web\/src\/(?:content\/(?:billing|pricing|login)\.ts|react\/(?:billing(?:-success|-management|-offer|-account-actions|-icon|-session)?|desktop-login|login-flow|pricing-cards)\.tsx|components\/(?:billing|pricing|desktop-login|localized-login)-page\.astro)$/u;
+
+export function desktopVersionOnly(previous, current) {
+  return (
+    /^\d+\.\d+\.\d+$/u.test(current.version) &&
+    previous.version !== current.version &&
+    isDeepStrictEqual({ ...previous, version: current.version }, current)
+  );
+}
+
 function nativePlatforms(app, relative) {
   if (app === 'mobile') {
     if (['scripts/harmony.mjs', 'scripts/verification/harmony-cli.test.mjs'].includes(relative))
@@ -49,7 +70,13 @@ export function harmonyAliasesOnly(previous, current) {
   );
 }
 
-export function selectPullRequestScope(files, before, after, aliasesOnly = false) {
+export function selectPullRequestScope(
+  files,
+  before,
+  after,
+  aliasesOnly = false,
+  versionOnly = false,
+) {
   const selectedApps = new Set(),
     platforms = new Set(),
     productPackages = new Set();
@@ -72,12 +99,21 @@ export function selectPullRequestScope(files, before, after, aliasesOnly = false
   );
   let attestation = false;
 
+  const copyOnly = files.every(
+    (file) =>
+      file === 'apps/mobile/src/ui/generated-localizations.json' ||
+      (file.startsWith('apps/mobile/') && listing.test(file.slice('apps/mobile/'.length))),
+  );
   const desktopInfrastructure = new Set([
     'scripts/toolchain/scripts/e2e-vm/provision-base.sh',
     'scripts/verification/e2e/desktop-mirror-inputs.mjs',
     'tests/repository/e2e-mirror-inputs.test.mjs',
   ]);
   for (const file of files) {
+    if (file === '.github/workflows/notify-slack-on-pr-merge.yml') {
+      addReason('repository', file);
+      continue;
+    }
     if (file === 'package.json' && aliasesOnly) {
       addApp('mobile', file, ['harmony']);
       addReason('repository', file);
@@ -161,7 +197,18 @@ export function selectPullRequestScope(files, before, after, aliasesOnly = false
     const relative = file;
     const app = /^apps\/([^/]+)\/(.*)$/u.exec(relative);
     if (app && Object.hasOwn(appPlatforms, app[1]) && byDirectory.has('apps/' + app[1])) {
-      addApp(app[1], file, nativePlatforms(app[1], app[2]));
+      if (copyOnly) {
+        const generated = app[2] === 'src/ui/generated-localizations.json';
+        addApp('mobile', file, generated ? ['harmony'] : []);
+        addReason('mobileCopy', file);
+        if (generated) addReason('mobileBundle', file);
+      } else if (helpPane.test(file) || (file === 'apps/desktop/package.json' && versionOnly)) {
+        addApp('desktop', file, ['macos']);
+        addReason('desktopUi', file);
+      } else addApp(app[1], file, nativePlatforms(app[1], app[2]));
+      if (app[1] === 'mobile' && listing.test(app[2])) addReason('releaseTests', file);
+      if (home.test(file)) addReason('homePage', file);
+      if (transactionPage.test(file)) addReason('transactionPage', file);
       // Web output tests check documentation links against the built documentation site.
       if (app[1] === 'docs') addApp('web', file);
       continue;
@@ -232,10 +279,18 @@ export function pullRequestScope(base, head, packages, gitRoot) {
       JSON.parse(git(['show', base + ':package.json'])),
       JSON.parse(git(['show', head + ':package.json'])),
     );
+  const manifest = 'apps/desktop/package.json';
+  const versionOnly =
+    files.includes(manifest) &&
+    desktopVersionOnly(
+      JSON.parse(git(['show', base + ':' + manifest])),
+      JSON.parse(git(['show', head + ':' + manifest])),
+    );
   return selectPullRequestScope(
     files,
     loadWorkspacePackagesAtRef(git, base),
     packages,
     aliasesOnly,
+    versionOnly,
   );
 }

@@ -10,6 +10,17 @@ import {
 import { zhCNSemanticCopy } from './semantic-catalog.mjs';
 import { collectUiChinese, sourceFiles } from './ui-strings.mjs';
 
+// The combined runner has already executed this same script with --release.
+// Explicit release checks and standalone commands never use that shortcut.
+if (
+  process.argv.length === 3 &&
+  process.argv[2] === '--if-needed' &&
+  process.env.DF_PRESSAY_DESKTOP_COLLECTION_PREPARED === '1'
+) {
+  console.log('[desktop] Reusing the stricter preflight localization check.');
+  process.exit(0);
+}
+
 const root = path.resolve('src');
 const optionPath = (name) => {
   const prefix = `${name}=`;

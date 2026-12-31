@@ -50,11 +50,11 @@ export async function schedule(commands, run, limit) {
       ...(['docs:verify', 'web:verify'].includes(step.gateId) ? ['docs-build'] : []),
     ],
   }));
-  // Start the native builds early, while the other lane drains shorter apps.
+  // Start the long native and database suites first to avoid a late database tail.
   const priority = (id) =>
     hosts.has(id)
       ? ({ 'macos-host': 3, e2e: 2, 'ios-host': 1 }[id] ?? 0)
-      : Number(id === 'mobile:verify');
+      : ({ 'mobile:verify': 3, 'server:verify': 2, 'admin:verify': 1 }[id] ?? 0);
   pending.sort((a, b) => priority(b.step.gateId) - priority(a.step.gateId));
   const active = new Set(),
     results = [];

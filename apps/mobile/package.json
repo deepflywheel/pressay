@@ -61,6 +61,8 @@
     "test:bundle-scope": "node scripts/verification/test-bundle-scope.mjs",
     "lint": "pnpm -C ../.. exec eslint --cache --cache-location apps/mobile/node_modules/.cache/eslint/.eslintcache apps/mobile",
     "verify": "node scripts/verification/checks.mjs && pnpm run test:bundle-scope",
+    "verify:listing": "node scripts/verification/checks.mjs --copy-only",
+    "verify:copy": "pnpm run verify:listing && pnpm run test:bundle-scope",
     "store:review-checklist": "node scripts/store/ios-review/index.mjs template",
     "store:review-check": "node scripts/store/ios-review/index.mjs",
     "typecheck:source": "tsc --noEmit"

@@ -40,11 +40,19 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const gitRoot = path.resolve(scriptDir, '../../..');
 const channelBinary = E2E_CHANNEL_PATH;
 
+const hub =
+  process.argv[2] === '--guest' ? process.argv[4] === '--hub' : process.argv[2] === '--hub';
 const suites = [
   {
     name: 'desktop',
     project: 'apps/desktop',
-    test: ['./node_modules/.bin/playwright', 'test'],
+    test: [
+      './node_modules/.bin/playwright',
+      'test',
+      ...(hub
+        ? ['(launch|auth-onboarding|hub-scroll|appearance|modes|updates)\\.e2e\\.spec\\.ts$']
+        : []),
+    ],
   },
 ];
 
@@ -68,10 +76,14 @@ const runToken = randomUUID();
 const route = resolveE2ERoute();
 if (route.route === 'guest') {
   console.log(`[pressay-e2e] ${route.localHostName} 使用 df-macos-e2e 客机`);
-  const result = spawnSync(channelBinary, createPressayChannelRunArgs(gitRoot, runToken), {
-    cwd: gitRoot,
-    stdio: 'inherit',
-  });
+  const result = spawnSync(
+    channelBinary,
+    [...createPressayChannelRunArgs(gitRoot, runToken), ...(hub ? ['--hub'] : [])],
+    {
+      cwd: gitRoot,
+      stdio: 'inherit',
+    },
+  );
   if (result.status !== 0) process.exit(result.status ?? 1);
 } else {
   console.warn(

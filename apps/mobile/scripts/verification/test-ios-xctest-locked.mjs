@@ -22,6 +22,7 @@ assertNoExternalSimulatorSelection(process.env);
 assertParentLockContext([IOS_XCTEST_LOCK_PATH]);
 
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+process.env.DF_PRESSAY_TEST_LIBRARIES = '1';
 prepareIOSSimulatorBuild({ mobileRoot, ensureLibrime, run: spawnSync });
 
 function capture(args, timeout = 30_000) {
@@ -51,6 +52,8 @@ const TEST_TIMEOUT_MS = 300_000;
 
 function runXcodebuild(ownedUdid) {
   const base = iosXCTestBuildArguments(mobileRoot, ownedUdid);
+  // Xcode does not automatically export arbitrary process variables to build phases.
+  base.push('DF_PRESSAY_TEST_LIBRARIES=1');
   const build = spawnSync('xcrun', [...base, 'build-for-testing'], {
     cwd: mobileRoot,
     stdio: 'inherit',

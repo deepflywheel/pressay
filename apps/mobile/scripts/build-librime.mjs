@@ -25,6 +25,11 @@ import {
   prepareGitSource,
   sourceArchive,
 } from '../../../scripts/development/cache/native-source-cache.mjs';
+import {
+  fingerprint,
+  nativeIdentity,
+  withLibraries,
+} from '../../../scripts/development/cache/test-libraries.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -325,15 +330,44 @@ function recipeDigest(steps) {
  * Details (for example, the multi-architecture build of the iOS emulator includes the SDK path with a version number in CMAKE_APPLE_ARCH_SYSROOTS.)
  * After the Xcode upgrade, that path no longer exists. Old build directories with unknown sources cannot be used for incremental updates.
  */
-function ensureTarget(artifacts, { name, stamp, outputs, cleanPaths, build }) {
+function ensureTarget(
+  artifacts,
+  { name, stamp, outputs, cleanPaths, build, libraries, steps, ninja },
+) {
   const stampFile = join(artifacts, 'stamps', `${name}.json`);
-  const expected = `${JSON.stringify(stamp, null, 2)}\n`;
+  let identity;
+  if (
+    libraries &&
+    process.env.DF_BUILD_CACHE !== 'off' &&
+    process.env.DF_PRESSAY_TEST_LIBRARIES === '1' &&
+    process.platform === 'darwin'
+  ) {
+    const recipe = JSON.stringify(
+      steps.map(({ source, buildDir, args, target }) => ({ source, buildDir, args, target })),
+    ).replaceAll(artifacts, '<artifacts>');
+    identity = {
+      name,
+      ...nativeIdentity([import.meta.filename, realpathSync(ninja)]),
+      stamp: { ...stamp, recipe },
+      boost: BOOST_SHA256,
+    };
+  }
+  // A test-only import must never satisfy a device, distribution or release stamp.
+  const receipt = () =>
+    JSON.stringify(
+      identity ? { test: identity, outputs: libraries.map(fingerprint) } : stamp,
+      null,
+      2,
+    ) + '\n';
   const previous = existsSync(stampFile) ? readFileSync(stampFile, 'utf8') : undefined;
-  if (previous === expected && outputs.every((file) => existsSync(file))) {
+  const complete =
+    outputs.every((file) => existsSync(file)) &&
+    (!identity || libraries.every((file) => existsSync(file)));
+  if (previous && complete && previous === receipt()) {
     console.log(`[librime] ${name}：产物与 stamp 一致，跳过。`);
     return false;
   }
-  if (previous !== expected) {
+  if (identity || previous !== receipt()) {
     console.log(
       `[librime] ${name}：${previous === undefined ? '没有 stamp' : '配方或工具链已变'}，清理旧构建后重建。`,
     );
@@ -341,11 +375,12 @@ function ensureTarget(artifacts, { name, stamp, outputs, cleanPaths, build }) {
   }
   rmSync(stampFile, { force: true });
   const started = Date.now();
-  build();
+  if (identity) withLibraries(identity, libraries, build);
+  else build();
   const missing = outputs.filter((file) => !existsSync(file));
   if (missing.length > 0) throw new Error(`${name} 构建结束但缺少产物：\n${missing.join('\n')}`);
   mkdirSync(join(artifacts, 'stamps'), { recursive: true });
-  writeFileSync(stampFile, expected);
+  writeFileSync(stampFile, receipt());
   console.log(`[librime] ${name}：完成，用时 ${((Date.now() - started) / 1000).toFixed(0)} 秒。`);
   return true;
 }
@@ -434,6 +469,9 @@ function buildIos(artifacts, sources, ninja) {
   const output = join(artifacts, 'librime.xcframework');
   ensureTarget(artifacts, {
     name: 'ios',
+    libraries: [output, ...slices.map((slice) => slice.merged)],
+    steps: slices.flatMap((slice) => slice.steps),
+    ninja,
     stamp: {
       librime: LIBRIME_TAG,
       commit: LIBRIME_COMMIT,
@@ -547,6 +585,9 @@ function buildAndroid(artifacts, sources, ninja, abis) {
     const libraries = ANDROID_LINK_ORDER.map((name) => join(prefix, 'lib', name));
     ensureTarget(artifacts, {
       name: `android-${abi}`,
+      libraries: [...libraries, join(prefix, 'include')],
+      steps,
+      ninja,
       stamp: {
         librime: LIBRIME_TAG,
         commit: LIBRIME_COMMIT,
