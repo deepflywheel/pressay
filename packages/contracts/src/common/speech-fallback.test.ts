@@ -74,7 +74,7 @@ describe('网络降级参数与真实样本边界', () => {
     'fixed clocks for %i ms',
     (ms) => {
       expect(speechFallbackDelayMs(ms)).toBe(1000);
-      expect(SPEECH_FALLBACK.waitNoticeMs).toBe(2000);
+      expect(SPEECH_FALLBACK.waitNoticeMs).toBe(3000);
       expect(speechRealtimeDeadlineMs(ms)).toBe(15000);
       expect(SPEECH_FLOW_FINALIZATION_GRACE_MS).toBeGreaterThanOrEqual(67000);
     },

@@ -464,7 +464,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       vi.advanceTimersByTime(1300);
       session.callbacks.onPhase('idle', true);
       done();
-      vi.advanceTimersByTime(699);
+      vi.advanceTimersByTime(1699);
       expect(controller.notice).toBeNull();
       vi.advanceTimersByTime(1);
       expect(controller.notice?.text).toBe('backupSlow');
@@ -490,13 +490,13 @@ describe('HarmonyOS manual clipboard fallback', () => {
     try {
       session.usedQuotaBackup = true;
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(3000);
       expect(controller.notice?.text).toBe('backupTitle\nbackupSlow');
       session.callbacks.onPhase('idle', true);
       expect(controller.notice?.kind).toBe('file-asr');
       controller.clearNotice();
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(3000);
       expect(controller.notice).toBeNull();
       controller.endDeliveryWait(session);
       session.running = false;
@@ -504,7 +504,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       expect(controller.session).not.toBe(session);
       controller.session.callbacks.onStopped();
       controller.endDeliveryWait(session);
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(3000);
       expect(controller.notice?.text).toBe('backupSlow');
     } finally {
       controller.clearAllNotices();
@@ -530,7 +530,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       session.running = false;
       controller.prepareRun(false);
       controller.session.callbacks.onStopped();
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(3000);
       const id = controller.notice.id;
       finish();
       await vi.advanceTimersByTimeAsync(0);
@@ -547,7 +547,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
     vi.useFakeTimers();
     try {
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(1999);
+      vi.advanceTimersByTime(2999);
       session.callbacks.onRetry(false);
       expect(controller.notice?.text).toBe('asrPending');
       vi.advanceTimersByTime(5000);
@@ -565,7 +565,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       for (const terminal of ['delivered', 'cancelled', 'hidden']) {
         const { controller, session, done } = await visible();
         session.callbacks.onStopped();
-        vi.advanceTimersByTime(1999);
+        vi.advanceTimersByTime(2999);
         if (terminal === 'hidden') controller.clearAllNotices();
         else if (terminal === 'cancelled') session.callbacks.onPhase('idle');
         else {
