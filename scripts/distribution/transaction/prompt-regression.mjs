@@ -67,6 +67,22 @@ export function verifyFullRegression(head, receiptPath, execute = run, { waiver 
   throw new Error('完整上下文回归未通过，或回执未绑定当前干净 HEAD 的完整 112 次执行');
 }
 
+// Only the current transaction's successful, unwaived run can be carried forward.
+export function screenedFullRegression(head, receiptPath, expected) {
+  const receipt = readJSON(receiptPath);
+  if (
+    !/^[a-f0-9]{64}$/.test(expected) ||
+    fileDigest(receiptPath) !== expected ||
+    receipt.dirty !== false ||
+    receipt.passed !== true ||
+    !bound(receipt, head)
+  )
+    throw new Error('前置完整回归回执已变化或未通过');
+  return { head, path: receiptPath, sha256: expected, passedAt: new Date().toISOString() };
+}
+
+export class PendingPromptReview extends Error {}
+
 export const CONTENT_REGRESSION_CASES = 'apps/server/scripts/prompt-test/release-content.json';
 export const ONBOARDING_REGRESSION_CASES = 'apps/server/scripts/prompt-test/onboarding.json';
 const SUITES = {
@@ -122,7 +138,7 @@ export function verifyContentRegression(
   const directory = receipt.reportDirectory;
   const summaryPath = path.join(directory, 'assessment-summary.json');
   if (!existsSync(summaryPath)) {
-    throw new Error(
+    throw new PendingPromptReview(
       `${label}已跑完，待逐例复核：按 ${REVIEW_GUIDE} 复核 ${path.join(directory, 'review.md')}，` +
         `写入 assessments.json 并运行 pnpm run eval:prompts -- --report ${directory} --assessments ${path.join(directory, 'assessments.json')}，再重跑 prepare`,
     );

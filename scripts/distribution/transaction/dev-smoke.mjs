@@ -126,10 +126,7 @@ function startService(name, command, args, logDirectory) {
     detached: true,
     windowsHide: true,
     stdio: ['ignore', log, log],
-    env:
-      process.platform === 'win32' && name === 'web'
-        ? { ...process.env, ASTRO_DEV_BACKGROUND: '1' }
-        : process.env,
+    env: name === 'web' ? { ...process.env, ASTRO_DEV_BACKGROUND: '1' } : process.env,
   });
   closeSync(log);
   return { name, child };
