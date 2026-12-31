@@ -13,7 +13,7 @@ import {
   run as runRelease,
   verificationCommands,
 } from './verify.mjs';
-import { releaseCiPlan } from './release-ci.mjs';
+import { releaseCiPlan } from '../toolchain/scripts/acceptance/release.mjs';
 import { releaseCiPath, assertReleaseCiScope } from '../repository/ci-summary.mjs';
 import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-native.mjs';
 // Release acceptance exports DF_PRESSAY_RELEASE_PLATFORMS to every gate it runs, including this suite.
@@ -78,7 +78,7 @@ test('完整 PR 复用已构建依赖并执行全部共享包与应用的检查'
     {
       name: '@pressay/speech-client',
       directory: 'packages/speech-client',
-      scripts: { verify: 'verify', 'verify:checks': 'checks' },
+      scripts: { verify: 'verify' },
       dependencies: [],
     },
     {
@@ -91,7 +91,6 @@ test('完整 PR 复用已构建依赖并执行全部共享包与应用的检查'
   const plan = verificationCommands(null, [...packages, ...libraries], true);
 
   expect(plan.map((step) => step.gateId)).toEqual([
-    'app-deps-checks',
     'app-deps',
     'admin:verify',
     'server:verify',
@@ -99,10 +98,10 @@ test('完整 PR 复用已构建依赖并执行全部共享包与应用的检查'
     'desktop:verify',
     'mobile:verify',
   ]);
-  expect(plan.slice(0, 2).map((step) => step.rawCommand.args.at(-1))).toEqual([
-    'verify:checks',
-    'verify',
-  ]);
+  expect(plan[0].rawCommand.args).toEqual(
+    expect.arrayContaining(['@pressay/speech-client', '@pressay/assets', 'verify']),
+  );
+  expect(plan[0].rawCommand.args.at(-1)).toBe('verify');
   expect(productChecks(true)[0].rawCommand.args.slice(2)).toEqual(['run', 'format:check', 'web']);
   expect(productChecks(true)[1].rawCommand.args.slice(2, 5)).toEqual(['exec', 'vitest', 'run']);
   expect(
@@ -331,11 +330,12 @@ test('Release QA is restricted to selected native platforms', () => {
       .filter((step) => step.gateId.endsWith('-release-qa'))
       .map((step) => step.gateId),
   ).toEqual(['ios-release-qa']);
+  const android = releasePlan(['android']);
   expect(
-    releasePlan(['android'])
-      .filter((step) => step.gateId.endsWith('-release-qa'))
-      .map((step) => step.gateId),
-  ).toEqual(['android-release-qa']);
+    android.find((step) => step.gateId === 'default').environment.DF_PRESSAY_RELEASE_TESTS,
+  ).toBe('1');
+  expect(mobileNativeChecks(['android'])).toContain('test:android:instrumentation');
+  expect(android.some((step) => step.rawCommand.args.includes('android:qa'))).toBe(false);
 });
 
 test('release CI binds the exact platforms and never replaces a PR result', () => {

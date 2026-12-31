@@ -36,18 +36,6 @@ const formatStep = () => step('format:check', ['run', 'format:check', 'web']);
 
 export function verificationCommands(platforms, packages, dependenciesPrepared = false) {
   const apps = pressayReleaseVerificationApps(platforms);
-  if (apps === null && !dependenciesPrepared) {
-    return [
-      step('workspace-verify', [
-        '--filter',
-        '@pressay/*...',
-        '--sort',
-        '--if-present',
-        'run',
-        'verify',
-      ]),
-    ];
-  }
   const allApps = packages
     .filter((pkg) => pkg.directory.startsWith('apps/'))
     .map((pkg) => pkg.directory.split('/').at(-1));
@@ -275,16 +263,13 @@ function checks(
         { verifyDependencies: false, dependenciesPrepared: true },
       );
       for (const step of workspace) {
-        if (
-          selected.includes('desktop') &&
-          ['desktop:verify', 'workspace-verify'].includes(step.gateId)
-        ) {
+        if (selected.includes('desktop') && step.gateId === 'desktop:verify') {
           step.environment = { ...desktopCollectionPrepared };
         }
         if (
           prPlatforms !== null &&
           selected.includes('mobile') &&
-          ['mobile:verify', 'workspace-verify'].includes(step.gateId)
+          step.gateId === 'mobile:verify'
         ) {
           step.environment = {
             ...step.environment,
@@ -360,18 +345,8 @@ function checks(
           ),
         ]
       : []),
-    ...(release && (!platforms || platforms.includes('android'))
-      ? [
-          verificationStep(
-            'pressay',
-            'android-release-qa',
-            'pnpm',
-            ['--dir', 'apps/mobile', 'run', 'android:qa'],
-            { resources: ['worktree'] },
-          ),
-        ]
-      : []),
-    ...(release && platforms === null ? [harmonyStep(), repositoryStep()] : []),
+    ...(release && platforms === null ? [harmonyStep()] : []),
+    ...(release && (platforms === null || process.platform !== 'win32') ? [repositoryStep()] : []),
     ...(attestation ? [attestationStep()] : []),
   ];
 }

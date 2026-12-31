@@ -4,7 +4,6 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { preparedVerificationArguments } from './verification-preparation.mjs';
 import { sourceDependencyNames, publishedReferences } from './dependency-references.mjs';
 
 const gitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -84,17 +83,6 @@ export function appVerificationCommands(
     if (!(pkg.scripts?.verify ?? pkg.hasVerify))
       throw new Error(`${pkg.name} 缺少所属 verify 验收入口`);
   }
-  const prepared =
-    !dependenciesPrepared &&
-    verifyDependencies &&
-    preparedVerificationArguments(
-      [...appPackages, ...changedPackages].map((pkg) => pkg.name),
-      packages,
-    );
-  if (prepared)
-    return [
-      step('workspace-verify', 'pnpm', ['--dir', productPaths(product, gitRoot).code, ...prepared]),
-    ];
   for (const app of [...appPackages, ...changedPackages]) {
     for (const name of dependencyClosure(app, packages)) {
       if (name !== app.name && packages.some((p) => p.name === name)) dependencies.add(name);
@@ -115,32 +103,18 @@ export function appVerificationCommands(
     );
   }
   const verifiedPackages = verifyDependencies ? [...dependencies] : productPackages;
-  const checksOnly = new Set(
-    dependenciesPrepared
-      ? packages.filter((pkg) => pkg.scripts?.['verify:checks']).map((pkg) => pkg.name)
-      : [],
-  );
-  const publicVerify = verifiedPackages.filter((name) => !checksOnly.has(name));
-  for (const [script, names] of [
-    ['verify:checks', verifiedPackages.filter((name) => checksOnly.has(name))],
-    ['verify', publicVerify],
-  ]) {
-    if (!names.length) continue;
-    const filters = names.sort().flatMap((name) => ['--filter', name]);
+  if (verifiedPackages.length) {
+    const filters = [...verifiedPackages].sort().flatMap((name) => ['--filter', name]);
     commands.push(
-      step(
-        script === 'verify:checks' && publicVerify.length ? 'app-deps-checks' : 'app-deps',
-        'pnpm',
-        [
-          '--dir',
-          productPaths(product, gitRoot).code,
-          ...filters,
-          '--sort',
-          '--if-present',
-          'run',
-          script,
-        ],
-      ),
+      step('app-deps', 'pnpm', [
+        '--dir',
+        productPaths(product, gitRoot).code,
+        ...filters,
+        '--sort',
+        '--if-present',
+        'run',
+        'verify',
+      ]),
     );
   }
   for (const app of appPackages) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { mobileExecution } from './execution.mjs';
-import { fileURLToPath } from 'node:url';
+import { checkProductionQa } from '../build-android-production-qa.mjs';
 import { unitTasks, instrumentationArchitectures } from './android-tasks.mjs';
 
 import { randomUUID } from 'node:crypto';
@@ -34,16 +34,6 @@ const { mandatory, parallel: combined } = mobileExecution();
 const androidRoute = resolveAndroidRoute(androidRequirements());
 if (androidRoute.route === 'not-executed') {
   if (mandatory) throw new Error(`必跑 Android 插桩测试未执行：${androidRoute.reason}`);
-  // Daily checks must still run unit tests when there is no emulator.
-  if (combined) {
-    const result = spawnSync(
-      process.execPath,
-      [fileURLToPath(new URL('./test-android.mjs', import.meta.url))],
-      { stdio: 'inherit' },
-    );
-    if (result.error) throw result.error;
-    if (result.status !== 0) process.exit(result.status ?? 1);
-  }
   console.warn(
     `[android-instrumentation] ${androidRoute.localHostName} 未执行：${androidRoute.reason}`,
   );
@@ -211,10 +201,11 @@ const packagesInstalledByRun = [];
 let boundIdentity;
 try {
   const build = spawnSync(
-    path.join(androidDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew'),
+    process.platform === 'win32' ? 'cmd.exe' : path.join(androidDir, 'gradlew'),
     [
-      '--project-dir',
-      androidDir,
+      ...(process.platform === 'win32'
+        ? ['/d', '/c', 'gradlew.bat', '--project-dir', '.']
+        : ['--project-dir', androidDir]),
       // Independent Gradle projects can overlap on large builders. Each
       // external native build also owns a Ninja pool, so cap Gradle workers.
       ...(combined &&
@@ -239,6 +230,8 @@ try {
   if (build.error) throw build.error;
   if (build.status !== 0)
     throw new Error(`Android instrumentation APK 构建失败（${build.status}）`);
+
+  checkProductionQa({ androidSdk, env });
 
   // No emulator is required to build the APK. Once the build is completed, simply launch and bind the instance to reduce the time the testing device is occupied.
   startedHere = true;

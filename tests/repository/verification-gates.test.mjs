@@ -130,7 +130,6 @@ test('Release checks run exactly one preflight before all required platform chec
     'preflight',
     ...PRESSAY_RELEASE_GATE_IDS,
     'ios-release-qa',
-    'android-release-qa',
     'harmony',
     'repository-tests',
   ]);
@@ -162,6 +161,13 @@ test('Only PR, release and benchmark commands are public', () => {
     ['verify', 'verify:benchmark', 'verify:release'],
   );
   assert.equal(pressayPackage.scripts.verify, 'node scripts/verify-pr.mjs');
+  for (const pkg of workspacePackages()) {
+    assert.deepEqual(
+      Object.keys(pkg.scripts ?? {}).filter((key) => key.startsWith('verify:')),
+      [],
+      pkg.name,
+    );
+  }
   for (const definition of PRESSAY_GATE_DEFINITIONS)
     assert.ok(releaseSteps().some((step) => step.id === definition.id));
 });
@@ -217,15 +223,21 @@ test('票据生命周期只在完整发布验收选择，日常 iOS 验收不选
 
 test('发布平台选择只过滤专属门禁，默认和离线 App 验收保留', () => {
   assert.deepEqual(
-    releaseSteps(['macos']).map((g) => g.id),
+    releaseSteps(['macos'])
+      .filter((step) => step.id !== 'repository-tests')
+      .map((g) => g.id),
     ['environment', 'preflight', 'default', 'web-e2e', 'macos-host', 'macos-update', 'e2e'],
   );
   assert.deepEqual(
-    releaseSteps(['windows']).map((g) => g.id),
+    releaseSteps(['windows'])
+      .filter((step) => step.id !== 'repository-tests')
+      .map((g) => g.id),
     ['environment', 'preflight', 'default', 'web-e2e', 'windows-helper', 'windows-package'],
   );
   assert.deepEqual(
-    releaseSteps([]).map((g) => g.id),
+    releaseSteps([])
+      .filter((step) => step.id !== 'repository-tests')
+      .map((g) => g.id),
     ['environment', 'preflight', 'default', 'web-e2e'],
   );
   assert.deepEqual(pressayPreflightResources(['macos']), ['worktree']);
@@ -346,9 +358,9 @@ test('发布验收接受数组形式的空平台列表，仅后端范围不在�
 test('Native QA follows the release platform selection', () => {
   for (const platform of ['ios', 'android']) {
     const ids = releaseSteps([platform]).map((step) => step.id);
-    assert.ok(ids.includes(platform + '-release-qa'));
+    assert.equal(ids.includes('ios-release-qa'), platform === 'ios');
     assert.equal(ids.includes('ios-host'), platform === 'ios');
-    assert.equal(ids.filter((id) => id.endsWith('-release-qa')).length, 1);
+    assert.ok(ids.includes('default'));
   }
 });
 

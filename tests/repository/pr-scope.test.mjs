@@ -265,10 +265,7 @@ test('共享包覆盖自身、直接和传递消费者，也查看基线图', ()
   assert.ok(
     steps.find((step) => step.gateId === 'app-deps').rawCommand.args.includes('@pressay/orphan'),
   );
-  assert.equal(
-    steps.find((step) => step.gateId === 'app-deps').rawCommand.args.at(-1),
-    'verify:checks',
-  );
+  assert.equal(steps.find((step) => step.gateId === 'app-deps').rawCommand.args.at(-1), 'verify');
   assert.ok(
     steps.find((step) => step.gateId === 'preflight').rawCommand.args.includes('@pressay/orphan'),
   );
@@ -531,13 +528,19 @@ test('Copy changes keep their checks and cannot narrow mixed native or unknown c
   const copy = 'apps/mobile/src/ui/generated-localizations.json';
   for (const file of [listing, copy]) {
     const gates = ids(plan(file));
-    assert.ok(gates.includes('mobile:verify') && gates.includes('test:release'));
+    for (const name of [
+      'mobile:locales:check',
+      'mobile:lint',
+      'mobile:typecheck',
+      'mobile:test:coverage',
+      'test:release',
+    ])
+      assert.ok(gates.includes(name));
+    assert.equal(gates.includes('mobile:test:bundle-scope'), file === copy);
+    assert.ok(!gates.includes('mobile:verify'));
     assert.deepEqual(scope(file).platforms, []);
     assert.equal(gates.includes('harmony'), file === copy);
     assert.ok(!gates.includes('ios-host'));
-    const mobile = plan(file).find((step) => step.gateId === 'mobile:verify');
-    assert.equal(mobile.rawCommand.args.at(-1), file === copy ? 'verify:copy' : 'verify:listing');
-    if (file === copy) assert.equal(mobile.environment.DF_PRESSAY_PR_MOBILE_PLATFORMS, undefined);
     assert.ok(ids(plan(file, 'apps/mobile/ios/Keyboard.swift')).includes('ios-host'));
     assert.ok(ids(plan(file, 'apps/mobile/src/native/module.ts')).includes('harmony'));
     assert.ok(scope(file, 'pnpm-lock.yaml').full);
