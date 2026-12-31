@@ -335,5 +335,101 @@
       }
     ],
     "mustNotContain": ["八折", "8折", "8 折"]
+  },
+  {
+    "id": "implicit/rescheduled-en",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "implicit-correction",
+    "stopTail": true,
+    "deltas": ["Leave at five. Wait, my class ends then. Leave at six."],
+    "reviewCriteria": "Leave at six, class ends at five.",
+    "name": "改约并保留原时段的课程",
+    "mustMatch": [
+      {
+        "source": "five|5",
+        "flags": "su"
+      },
+      {
+        "source": "six|6",
+        "flags": "su"
+      },
+      {
+        "source": "class",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/rescheduled-zh",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "implicit-correction",
+    "stopTail": true,
+    "deltas": ["五点走，等等，那会儿刚下课，六点走。"],
+    "reviewCriteria": "五点刚下课，六点走。",
+    "name": "改约并保留原时段的课程",
+    "mustMatch": [
+      {
+        "source": "[五5]",
+        "flags": "su"
+      },
+      {
+        "source": "[六6]",
+        "flags": "su"
+      },
+      {
+        "source": "下课",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/independent-en",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "implicit-correction",
+    "stopTail": true,
+    "deltas": ["Call at two. I have a meeting at three."],
+    "reviewCriteria": "Keep both independent events.",
+    "name": "不同事件保留各自时间",
+    "mustMatch": [
+      {
+        "source": "two|2",
+        "flags": "su"
+      },
+      {
+        "source": "three|3",
+        "flags": "su"
+      },
+      {
+        "source": "meeting",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/independent-zh",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "implicit-correction",
+    "stopTail": true,
+    "deltas": ["两点打电话，三点开会。"],
+    "reviewCriteria": "保留两项独立安排。",
+    "name": "不同事件保留各自时间",
+    "mustMatch": [
+      {
+        "source": "[两二2]",
+        "flags": "su"
+      },
+      {
+        "source": "[三3]",
+        "flags": "su"
+      },
+      {
+        "source": "会",
+        "flags": "su"
+      }
+    ]
   }
 ]

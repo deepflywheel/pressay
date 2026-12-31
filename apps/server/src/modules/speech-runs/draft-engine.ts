@@ -933,6 +933,22 @@ function dictatedBody(consumed: string, delta: string): string {
     /\b(at|on|in|to|from|by|for)\s+[\p{L}\p{N}-]+[,\s]+sorry[,\s]+\1\s+(?=[\p{L}\p{N}])/iu,
     '$1 ',
   );
+  // Resolve an explicit reversal only within the same percentage statement.
+  // A separate subject, a negation or a sequence of events is not a repair.
+  body = body.replace(
+    /\b(rose|fell) by ((?:\d+|[a-z-]+) percent|\d+%),\s*(?:oh no|sorry),\s*it (rose|fell) by ((?:\d+|[a-z-]+) percent|\d+%)(?=[.,;!?]|\s|$)/iu,
+    (phrase: string, before: string, oldAmount: string, after: string, amount: string) => {
+      if (before.toLowerCase() === after.toLowerCase()) return phrase;
+      if (oldAmount.toLowerCase() !== amount.toLowerCase()) {
+        const stale = body.replace(phrase, after + ' by ' + oldAmount);
+        if (stale.toLowerCase() === delta.toLowerCase())
+          throw new PatchRejectedError('unconsumed_raw', 'The revised percentage was omitted');
+        return phrase;
+      }
+      const corrected = after + ' by ' + amount;
+      return delta.toLowerCase().includes(corrected.toLowerCase()) ? corrected : phrase;
+    },
+  );
   // Require the added letter and the entire spoken spelling to agree.
   return body.replace(
     /\b([a-z]+)[,\s]+sorry[,\s]+([a-z]+)\s+with\s+an?\s+([a-z])[,\s]+((?:[a-z][\s.-]+)+[a-z])\b/iu,
