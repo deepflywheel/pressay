@@ -477,6 +477,7 @@ interface DeliveryIdentity {
  * at most one run-terminal product event.
  */
 interface ActiveRun extends DeliveryIdentity {
+  readonly hostGeneration: number;
   session: ImeVoiceSession;
   appName: string | null;
   /** Sealed context, or null; undefined for command runs (no context field at all). */
@@ -707,6 +708,8 @@ export class ImeController implements KeyboardActions {
       this.coach = null;
       this.endObservation();
       this.detachOrCancelRun();
+      // A keyboardShow without inputStart must not revive pending editor callbacks.
+      if (!this.detachedSession) this.hostGeneration += 1;
       this.detachRewrite(false);
       // A press never reaches its release once the panel is gone: drop the picker / hint state with it.
       this.resetPress();
@@ -873,6 +876,9 @@ export class ImeController implements KeyboardActions {
       this.session?.cancel(true);
       this.detachRewrite(true);
     } else {
+      // inputStart may replace the field without an intervening inputStop.
+      if (this.run && !this.detachedSession) this.detachOrCancelRun();
+      if (this.rewriting) this.detachRewrite(false);
       this.reattachRun();
     }
     // Re-read the main app's files on every appearance; the new generation is sent to the surface together with
@@ -886,7 +892,7 @@ export class ImeController implements KeyboardActions {
     this.warmForKeyboard();
   }
 
-  readonly handleInputStop = (): void => {
+  handleInputStop(): void {
     this.keyboardVisible = false;
     this.clearAllNotices();
     this.warmAccount = null;
@@ -898,14 +904,11 @@ export class ImeController implements KeyboardActions {
     this.resetPress();
     this.client = null;
     this.keyboard = null;
-  };
+  }
 
   /**
-   * Keyboard gone or the field left mid-run (Android `onFinishInputView`), e.g. the screen locked: an unconfirmed
-   * press is dropped, but a confirmed dictation or translation keeps recording, detached from the keyboard. When
-   * the keyboard comes back the run reattaches and its result goes into the field then in front (`reattachRun`);
-   * a run that ends while still detached lands in History and on the clipboard instead (`landInHistory`). Command
-   * runs still end here: their write-back needs the selection they came from.
+   * Leaving the editor cancels ordinary runs. A purchase or microphone handover can keep a
+   * confirmed capture detached, but a new input session cannot take ownership of its result.
    *
    * HarmonyOS suspends the input method process once its panel is hidden and kills it if it is still capturing
    * (`ILLEGAL_AUDIO_CAPTURER_BY_SUSPEND`, observed 9 s after the hide on HarmonyOS 6.1), and a continuous
@@ -960,9 +963,10 @@ export class ImeController implements KeyboardActions {
     }
     session.cancel();
     this.reportCancelled(session);
+    if (this.run?.session === session) this.run = null;
   }
 
-  /** The keyboard is back over a field (Android `onStartInputView`): a detached run delivers here again. */
+  /** Only the original input session can reattach after a capture handover. */
   private reattachRun(): void {
     const session = this.detachedSession;
     if (!session || this.secureInput || this.purchasingSession === session) return;
@@ -975,6 +979,8 @@ export class ImeController implements KeyboardActions {
         this.clearFrozenMaterial();
         return;
       }
+      // A handover can keep the capture alive, but cannot redirect it to a new field.
+      if (this.run.hostGeneration !== this.hostGeneration) return;
       hilog.info(0x5052, 'PressayIme', 'run reattached');
       this.clearDetachedStop();
       this.detachedSession = null;
@@ -1182,7 +1188,7 @@ export class ImeController implements KeyboardActions {
     this.deliveryTimer = setTimeout(() => {
       if (this.deliveryWait !== run) return;
       this.deliveryTimer = null;
-      if (this.session !== run.session || !this.keyboardVisible || !this.canDeliver(run)) return;
+      if (!this.ownsEditor(run) || !this.canDeliver(run)) return;
       const quota = run.session.usedQuotaBackup;
       const slow = this.tr('backupSlow');
       this.showNotice(
@@ -1454,6 +1460,9 @@ export class ImeController implements KeyboardActions {
    * a still-current version notice back. */
   private clearAllNotices(): void {
     this.endDeliveryWait();
+    this.succeededShowing = false;
+    if (this.succeededTimer !== null) clearTimeout(this.succeededTimer);
+    this.succeededTimer = null;
     this.learningSession += 1;
     this.waitingLearning = [];
     this.versionNotice = null;
@@ -2176,6 +2185,12 @@ export class ImeController implements KeyboardActions {
             this.landDetachedRun(run, result, target);
             return;
           }
+          if (!this.ownsEditor(run)) {
+            this.endDeliveryWait(session);
+            this.run = null;
+            this.reportRunTerminal(target, 'run_cancelled');
+            return;
+          }
           this.finishRun(run, result, target);
           this.scheduleQuotaNotice(run.ownerId, run.quotaBefore);
         },
@@ -2276,6 +2291,7 @@ export class ImeController implements KeyboardActions {
     this.endDeliveryWait();
     this.session = session;
     this.run = {
+      hostGeneration: originalHost,
       session,
       ownerId,
       accessToken,
@@ -2287,6 +2303,16 @@ export class ImeController implements KeyboardActions {
       eventTaken: false,
     };
     this.pendingCapture = session;
+  }
+
+  // Account authorization can outlive the editor. Only the original visible input
+  // session may receive a write, an undo record or a learning window.
+  private ownsEditor(run: ActiveRun): boolean {
+    return (
+      this.keyboardVisible &&
+      this.session === run.session &&
+      this.hostGeneration === run.hostGeneration
+    );
   }
 
   /** A host write, fallback copy or history row belongs to the session that prepared the run. */
@@ -2547,7 +2573,7 @@ export class ImeController implements KeyboardActions {
     }
     const record = (status: HistoryStatus): boolean => {
       // Only a dictation written straight into the field opens a window (Android `opensObservation`).
-      if (this.session === run.session && status === 'inserted' && result.partialAsr)
+      if (this.ownsEditor(run) && status === 'inserted' && result.partialAsr)
         this.showNotice(
           this.tr(
             mode === 'translation'
@@ -2558,7 +2584,7 @@ export class ImeController implements KeyboardActions {
           ),
           'warning',
         );
-      if (this.session === run.session && status === 'inserted' && mode === 'dictation')
+      if (this.ownsEditor(run) && status === 'inserted' && mode === 'dictation')
         this.scheduleObservation(result.text, ownerId, target);
       return recordRow(status);
     };
@@ -3053,9 +3079,6 @@ export class ImeController implements KeyboardActions {
       return;
     }
     const generation = ++this.rewriteGeneration;
-    // The field the instruction was spoken into: a reply that arrives after the user moved to another field
-    // (or app) must not be typed there (Android `writeBackCommandModeResult` sameApp / keyboardVisible).
-    const host = this.hostGeneration;
     this.rewriting = true;
     // An explicit abort while the rewrite is in flight reports this run as cancelled.
     this.rewriteTarget = target;
@@ -3103,12 +3126,14 @@ export class ImeController implements KeyboardActions {
           this.recordDictionaryUsage(ownerId, result.runId, reply.text, status);
           this.reportDelivery(target, status, recordRow(status));
         };
+        if (!this.ownsEditor(run)) {
+          this.endDeliveryWait(run.session);
+          this.reportRunTerminal(target, 'run_cancelled');
+          return;
+        }
         if (
-          host !== this.hostGeneration ||
-          !this.keyboardVisible ||
-          this.secureInput ||
-          (scope === null &&
-            JSON.stringify(writingContext) !== JSON.stringify(this.readWritingContext()))
+          scope === null &&
+          JSON.stringify(writingContext) !== JSON.stringify(this.readWritingContext())
         ) {
           hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
           this.copyFallback(run, reply.text, record);
@@ -3215,18 +3240,12 @@ export class ImeController implements KeyboardActions {
     }
   }
 
-  /**
-   * The input session or the panel went away while a rewrite is in flight. The request keeps going so its reply
-   * can still be copied (the `.then` sees the new host generation), but the keyboard must not stay "refining" in
-   * the next field. `drop` (secure field, teardown) discards the reply altogether.
-   */
+  /** Invalidate pending command replies before leaving the editor. */
   private detachRewrite(drop: boolean): void {
-    if (drop) {
-      // The reply is discarded silently (secure field, teardown): no event, like the run itself.
-      this.cancelActiveRewrite();
-      this.rewriteGeneration += 1;
-      this.rewriteTarget = null;
-    }
+    if (!drop && this.rewriteTarget) this.reportRunTerminal(this.rewriteTarget, 'run_cancelled');
+    this.rewriteTarget = null;
+    this.rewriteGeneration += 1;
+    this.cancelActiveRewrite();
     this.rewriting = false;
     this.clearFrozenMaterial();
   }
@@ -3294,11 +3313,18 @@ export class ImeController implements KeyboardActions {
   ): void {
     if (!this.canDeliver(run)) return;
     const client = this.client;
-    const fallback = (): void => this.copyFallback(run, text, onStatus);
+    const fallback = (): void => {
+      if (this.ownsEditor(run)) {
+        this.copyFallback(run, text, onStatus);
+        return;
+      }
+      this.endDeliveryWait(run.session);
+      if (this.canDeliver(run)) onStatus?.('failed');
+    };
     const succeed = (): void => {
       this.endDeliveryWait(run.session);
       if (!this.canDeliver(run)) return;
-      if (this.session !== run.session) {
+      if (!this.ownsEditor(run)) {
         onStatus?.('inserted');
         return;
       }
@@ -3316,7 +3342,7 @@ export class ImeController implements KeyboardActions {
       }, SUCCESS_VISIBLE_MS);
       this.publishModel();
     };
-    if (!client) {
+    if (!client || !this.ownsEditor(run)) {
       fallback();
       return;
     }
