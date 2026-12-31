@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import {
   CONTENT_REGRESSION_CASES,
   ONBOARDING_REGRESSION_CASES,
+  screenedFullRegression,
   verifyContentRegression,
   verifyFullRegression,
   verifySegmentedNameRegression,
@@ -43,6 +44,22 @@ it('正式发版调用批量入口，拒绝失败、旧 HEAD、少跑样本及�
     writeFileSync(receiptPath, JSON.stringify({ ...receipt, ...patch }));
   };
   try {
+    const verified = verifyFullRegression('candidate', receiptPath, execute({}));
+    const reuse = (head = 'candidate', hash = verified.sha256) =>
+      screenedFullRegression(head, receiptPath, hash);
+    expect(reuse().sha256).toBe(verified.sha256);
+    expect(() => reuse('other')).toThrow();
+    expect(() => reuse('candidate', '0'.repeat(64))).toThrow();
+    for (const patch of [
+      { passed: false },
+      { dirty: true },
+      { completedExecutions: 111 },
+      { patchRejections: { total: 1 } },
+    ]) {
+      const data = JSON.stringify({ ...receipt, ...patch });
+      writeFileSync(receiptPath, data);
+      expect(() => reuse('candidate', createHash('sha256').update(data).digest('hex'))).toThrow();
+    }
     const evidence = verifyFullRegression('candidate', receiptPath, execute({}));
 
     expect(evidence.head).toBe('candidate');

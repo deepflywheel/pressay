@@ -55,6 +55,7 @@ test('prepare 先跑 dev 冒烟，再做付费回归、构建与上传；之后�
   const prepare = source.slice(source.indexOf('async function prepareArtifacts'));
   const order = [
     'runDevSmoke(',
+    'screenedFullRegression(',
     'verifyFullRegression(',
     '.preflight()',
     'prepareClient(',
@@ -82,7 +83,7 @@ test('prepare 先跑 dev 冒烟，再做付费回归、构建与上传；之后�
   assert.match(
     source,
     sourcePattern(
-      "if (action === 'prepare') await prepareArtifacts(file, m, { stageOnly: values['stage-only'], waiveFullRegression: values['waive-full-regression'] ?? null });",
+      "if (action === 'prepare') await prepareArtifacts(file, m, { stageOnly: values['stage-only'], screen: values['screen-sha256'] ?? null, waiveFullRegression: values['waive-full-regression'] ?? null });",
     ),
   );
 });

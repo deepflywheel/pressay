@@ -64,6 +64,7 @@ import {
   serviceState,
 } from '../../../scripts/toolchain/scripts/deployment/ecs.mjs';
 import {
+  screenedFullRegression,
   verifyContentRegression,
   verifyFullRegression,
   verifySegmentedNameRegression,
@@ -660,11 +661,24 @@ async function preflight(stage, facts) {
   assertPreflight(report);
   return report;
 }
-async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegression = null } = {}) {
+async function prepareArtifacts(
+  file,
+  m,
+  { stageOnly = false, screen = null, waiveFullRegression = null } = {},
+) {
   if (m.state !== 'local_verified') throw new Error('prepare 需要 local_verified');
   // When the actual product acceptance is rewritten with complete access evidence from HEAD, the modification is immediately saved, and subsequent interruptions do not need to be judged again.
   if (process.platform === 'win32' && !m.scope.backend && waiveFullRegression !== null)
     throw new Error('不含后端不能申请模型回归豁免');
+  if (
+    screen !== null &&
+    (process.platform !== 'darwin' ||
+      !m.scope.backend ||
+      clientPlatforms.some((k) => m.scope[k]) ||
+      waiveFullRegression !== null ||
+      (m.fullRegression && m.fullRegression.sha256 !== screen))
+  )
+    throw new Error('前置完整回归仅用于同轮 Mac 后端发布且不能豁免');
   if (checkEvidence(m)) save(file, m);
   // Before going live, run the candidate in the dev mode on the local machine first: the drift of the script and candidate behavior should be exposed before the paid regression, version number assignment, and switch to production.
   if (m.devSmoke?.head !== m.head) {
@@ -674,12 +688,19 @@ async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegressio
   }
   if (process.platform !== 'win32' || m.scope.backend) {
     if (!m.fullRegression)
-      m.fullRegression = verifyFullRegression(
-        m.head,
-        path.join(path.dirname(file), 'full-regression-receipt.json'),
-        undefined,
-        { waiver: waiveFullRegression },
-      );
+      m.fullRegression =
+        screen !== null
+          ? screenedFullRegression(
+              m.head,
+              path.join(path.dirname(file), 'full-regression-receipt.json'),
+              screen,
+            )
+          : verifyFullRegression(
+              m.head,
+              path.join(path.dirname(file), 'full-regression-receipt.json'),
+              undefined,
+              { waiver: waiveFullRegression },
+            );
     save(file, m);
     if (!m.contentRegression) {
       m.contentRegression = verifyContentRegression(
@@ -1022,9 +1043,12 @@ export async function runRelease(args) {
       'waive-full-regression': { type: 'string' },
       'refresh-from': { type: 'string' },
       'stage-only': { type: 'boolean' },
+      'screen-sha256': { type: 'string' },
     },
   });
   const [action, filename] = positionals;
+  if (values['screen-sha256'] !== undefined && (action !== 'prepare' || !values['stage-only']))
+    throw new Error('--screen-sha256 requires prepare --stage-only');
   if (values['stage-only'] && action !== 'prepare')
     throw new Error('--stage-only requires prepare');
   if (values['refresh-from'] !== undefined && (action !== 'init' || !values['refresh-from']))
@@ -1102,6 +1126,7 @@ export async function runRelease(args) {
     if (action === 'prepare')
       await prepareArtifacts(file, m, {
         stageOnly: values['stage-only'],
+        screen: values['screen-sha256'] ?? null,
         waiveFullRegression: values['waive-full-regression'] ?? null,
       });
     if (action === 'run') {
