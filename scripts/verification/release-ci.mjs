@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { assertToolchain, verificationStep } from '../toolchain/scripts/verification.mjs';
 import { parsePressayReleasePlatforms } from '../distribution/release-platforms.mjs';
 import { releaseCiSteps } from '../repository/ci-summary.mjs';
-import { runPullRequest } from './verify.mjs';
+import { repositoryStep, runPullRequest } from './verify.mjs';
 
-// Shared application checks and the selected host gates run in the release profile.
+// Shared application checks and the selected host gates run in the release plan.
 // This separate receipt covers dependency installation, machine preparation and repository tests.
 export function releaseCiPlan(platforms) {
   const scope = { kind: 'release', platforms };
@@ -17,7 +17,7 @@ export function releaseCiPlan(platforms) {
         'install',
         '--skip-test-machine-prep',
       ]);
-    if (id === 'repository-tests') return step('pnpm', ['run', 'verify:repository']);
+    if (id === 'repository-tests') return repositoryStep();
     return step('node', [
       'scripts/development/prepare-test-machines.mjs',
       id.slice('prepare-'.length),

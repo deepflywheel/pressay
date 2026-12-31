@@ -19,7 +19,7 @@ import { historicalPathspecs, productionLineage } from './lineage.mjs';
 import {
   PRESSAY_RELEASE_GATE_IDS,
   PRESSAY_LOCAL_CI_GATE_DEFINITIONS,
-  pressayGateDefinitionsForTarget,
+  releaseGates,
 } from '../../verification/gates.mjs';
 
 export const gitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -117,10 +117,9 @@ const pressayGates = PRESSAY_RELEASE_GATE_IDS;
 const localCiGateIds = new Set(PRESSAY_LOCAL_CI_GATE_DEFINITIONS.map((gate) => gate.id));
 /** Offline acceptance and E2E on the website are required. The exclusive access mode is determined based on the platform selected in this round of release. */
 export const requiredGates = (scope) =>
-  pressayGateDefinitionsForTarget(
-    'release',
-    [...clientPlatforms, 'ios'].filter((platform) => scope[platform]),
-  ).map((gate) => gate.id);
+  releaseGates([...clientPlatforms, 'ios'].filter((platform) => scope[platform])).map(
+    (gate) => gate.id,
+  );
 export function assertClientOnlyCompatible(
   productionRef,
   head,

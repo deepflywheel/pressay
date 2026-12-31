@@ -156,7 +156,7 @@ function sealBaseImage() {
   }
   expectOk(tart(['rename', BASE_VM, PUBLISHED_VM]), 'Failed to publish host base');
   console.log(`[host-vm] 基础镜像就绪：${PUBLISHED_VM}`);
-  console.log('[host-vm] 之后用 `pnpm run verify --gate macos-host` 跑宿主独占用例。');
+  console.log('[host-vm] 之后用 `pnpm run verify` 跑宿主独占用例。');
 }
 
 /**

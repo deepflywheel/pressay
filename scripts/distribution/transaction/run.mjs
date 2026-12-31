@@ -120,8 +120,7 @@ export function rehearseOrigins(values) {
   return origins;
 }
 /**
- * The release platform is exclusive to the release acceptance (verify.mjs's `--profile release`); `verify --gate default` before the deployer packaging
- * It is a complete product acceptance. Platform variables written in this transaction will be rejected by plan(). Therefore, they are temporarily removed during the call, and restored to their original state after the call ends.
+ * Deployment packaging must not inherit a narrower release selection.
  */
 export function withoutReleasePlatforms(task, env = process.env) {
   const had = Object.hasOwn(env, 'DF_PRESSAY_RELEASE_PLATFORMS');

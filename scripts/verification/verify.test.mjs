@@ -5,7 +5,8 @@ import { afterEach, beforeEach, test, expect, vi } from 'vitest';
 import { releaseTestFiles } from '../../config/vitest.release.config.mjs';
 import { verificationStep } from '../toolchain/scripts/verification.mjs';
 import {
-  plan as verificationPlan,
+  prChecks as verificationPlan,
+  releasePlan,
   productChecks,
   releaseStepDefinitionSha256,
   reusableReleaseSteps,
@@ -19,7 +20,6 @@ import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-
 // The plans below state their platforms explicitly, so the inherited value must not leak into them.
 beforeEach(() => {
   vi.stubEnv('DF_PRESSAY_RELEASE_PLATFORMS', undefined);
-  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', undefined);
   vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', undefined);
 });
 afterEach(() => {
@@ -125,56 +125,27 @@ test('scoped verification also checks workspace formatting', () => {
   expect(plan[0].rawCommand.args.slice(2)).toEqual(['run', 'format:check', 'web']);
 });
 
-test('默认门禁通过内部入口执行产品检查', () => {
-  const [gate] = verificationPlan({ platforms: null });
-
-  expect(gate.gateId).toBe('default');
-  expect(gate.rawCommand.args).toEqual([
-    'exec',
-    'node',
-    'scripts/runtime/run-local.mjs',
-    '--script',
-    'verify:checks',
-    '--daily-checks',
+test('Unscoped PRs prepare dependencies before workspace checks and include all regressions', () => {
+  const commands = verificationPlan();
+  expect(commands.slice(0, 3).map((step) => step.gateId)).toEqual([
+    'app-deps-build',
+    'preflight',
+    'default',
   ]);
-});
-
-test('普通验证只复用纯检查，依赖构建仍在产品测试之前，发布与单门禁不消费日常回执', () => {
-  const pr = productChecks(true);
-  const daily = productChecks(false, true);
-  expect(daily.map((item) => item.gateId)).toEqual([
+  expect(productChecks(true).map((step) => step.gateId)).toEqual([
     'format:check',
-    'product-test-deps',
     'test:product',
     'test:release',
     'qa:devlog:replay',
   ]);
-  expect(daily[0]).toEqual(pr[0]);
-  expect(daily[2]).toEqual(pr[1]);
-  expect(daily[1].rawCommand.args.slice(2)).toEqual([
-    '--filter',
-    './packages/*',
-    '--sort',
-    '--if-present',
-    'run',
-    'build',
-  ]);
-  expect(daily[2].rawCommand.args.slice(2)).toEqual([
-    'exec',
-    'vitest',
-    'run',
-    '--config',
-    'config/vitest.product.config.mjs',
-    '--reporter=dot',
-  ]);
-  for (const options of [
-    { profile: 'release', platforms: null },
-    { gate: 'default' },
-    { profile: 'full' },
-  ]) {
-    const steps = verificationPlan(options);
-    expect(steps.some((item) => item.rawCommand.args.includes('--daily-checks'))).toBe(false);
-  }
+  expect(commands[2].rawCommand).toEqual({
+    command: 'node',
+    args: ['scripts/verification/verify.mjs'],
+  });
+  expect(
+    releasePlan().find((step) => step.gateId === 'default').environment
+      .DF_PRESSAY_DEPENDENCIES_PREPARED,
+  ).toBeUndefined();
 });
 
 test('发布验收按门禁续跑：同 HEAD、同环境且定义未变时复用已通过门禁，只重跑失败与改动的门禁', () => {
@@ -200,13 +171,13 @@ test('发布验收按门禁续跑：同 HEAD、同环境且定义未变时复用
       : { status: 'passed', exitCode: 0 };
   };
   try {
-    expect(() =>
-      runRelease(commands, { profile: 'release' }, execute('windows-helper'), options),
-    ).toThrow(/windows-helper/u);
+    expect(() => runRelease(commands, {}, execute('windows-helper'), options)).toThrow(
+      /windows-helper/u,
+    );
     expect(executed).toEqual(['preflight', 'default', 'windows-helper']);
 
     executed.length = 0;
-    runRelease(commands, { profile: 'release' }, execute(null), options);
+    runRelease(commands, {}, execute(null), options);
     expect(executed).toEqual(['preflight', 'windows-helper', 'e2e']);
     const receipt = JSON.parse(readFileSync(evidence, 'utf8'));
     expect(receipt.status).toBe('passed');
@@ -224,7 +195,7 @@ test('发布验收按门禁续跑：同 HEAD、同环境且定义未变时复用
         ? { ...command, rawCommand: { command: 'pnpm', args: ['e2e', '--all'] } }
         : command,
     );
-    runRelease(changed, { profile: 'release' }, execute(null), options);
+    runRelease(changed, {}, execute(null), options);
     expect(executed).toEqual(['preflight', 'e2e']);
 
     // Another HEAD, another environment or the explicit fresh switch reruns everything.
@@ -255,7 +226,7 @@ test('发布验收按门禁续跑：同 HEAD、同环境且定义未变时复用
 
 test('发布验收第一步是环境前置检查，按发布平台决定是否检查 Windows 执行机', () => {
   const environment = (steps) => steps.find((step) => step.gateId === 'environment');
-  const release = verificationPlan({ profile: 'release', platforms: ['macos', 'windows'] });
+  const release = releasePlan(['macos', 'windows']);
   expect(release[0].gateId).toBe('environment');
   expect(release[0].preflight).toBe(true);
   expect(release[0].rawCommand.args).toEqual([
@@ -263,15 +234,9 @@ test('发布验收第一步是环境前置检查，按发布平台决定是否�
     '--platforms',
     'macos,windows',
   ]);
-  expect(
-    environment(verificationPlan({ profile: 'release', platforms: [] })).rawCommand.args.at(-1),
-  ).toBe('none');
-  const windowsGate = verificationPlan({ gate: 'windows-package' });
-  expect(windowsGate.map((step) => step.gateId).slice(0, 2)).toEqual(['environment', 'preflight']);
-  expect(environment(windowsGate).rawCommand.args.at(-1)).toBe('windows');
-  // Daily gates do not touch the release environment.
-  expect(environment(verificationPlan({ gate: 'default' }))).toBeUndefined();
-  expect(environment(verificationPlan({ gate: 'windows-helper' }))).toBeUndefined();
+  expect(environment(releasePlan([])).rawCommand.args.at(-1)).toBe('none');
+  expect(environment(releasePlan(['windows'])).rawCommand.args.at(-1)).toBe('windows');
+  expect(environment(verificationPlan())).toBeUndefined();
 });
 
 test('发布验收仅在外部契约可核验且未变时续跑，执行中变化使本轮证据失效', () => {
@@ -288,7 +253,7 @@ test('发布验收仅在外部契约可核验且未变时续跑，执行中变�
   };
   const commands = [verificationStep('pressay', 'default', 'pnpm', ['verify'])];
   const execute = vi.fn(() => ({ status: 'passed', exitCode: 0 }));
-  const verify = () => runRelease(commands, { profile: 'release' }, execute, options);
+  const verify = () => runRelease(commands, {}, execute, options);
   try {
     mkdirSync(directory);
     writeFileSync(file, 'alpha');
@@ -350,24 +315,27 @@ test('Windows 和 macOS 均可调度安装验收，拒绝未知宿主及未证�
   );
 });
 
-test('发布计划的平台限制仅传给产品检查，普通验证与 PR 不继承该限制', () => {
-  expect(
-    verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS,
-  ).toBeUndefined();
-  vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', '1');
-  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', 'none');
-  expect(verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS).toBe(
-    'none',
+test('PR selection never inherits a release platform restriction', () => {
+  vi.stubEnv('DF_PRESSAY_RELEASE_PLATFORMS', 'none');
+  const checks = verificationPlan({ packages });
+  expect(checks.map((step) => step.gateId)).toEqual(
+    expect.arrayContaining(['windows-helper', 'ios-host', 'macos-host', 'e2e']),
   );
-  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', 'windows,android');
-  expect(verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS).toBe(
-    process.platform === 'win32' ? 'android,windows' : undefined,
-  );
+  expect(checks.some((step) => step.environment?.DF_PRESSAY_RELEASE_PLATFORMS)).toBe(false);
+});
+
+test('Release QA is restricted to selected native platforms', () => {
+  expect(releasePlan([]).some((step) => step.gateId.endsWith('-release-qa'))).toBe(false);
   expect(
-    verificationPlan({ purpose: 'pr', platforms: null, packages }).some(
-      (s) => s.environment?.DF_PRESSAY_RELEASE_PLATFORMS,
-    ),
-  ).toBe(false);
+    releasePlan(['ios'])
+      .filter((step) => step.gateId.endsWith('-release-qa'))
+      .map((step) => step.gateId),
+  ).toEqual(['ios-release-qa']);
+  expect(
+    releasePlan(['android'])
+      .filter((step) => step.gateId.endsWith('-release-qa'))
+      .map((step) => step.gateId),
+  ).toEqual(['android-release-qa']);
 });
 
 test('release CI binds the exact platforms and never replaces a PR result', () => {
@@ -390,15 +358,11 @@ test('release CI binds the exact platforms and never replaces a PR result', () =
   expect(releaseCiPath('root', 'a'.repeat(40), platforms)).toBe(
     path.join('root', 'artifacts/ci', 'a'.repeat(40), 'release-android-windows.json'),
   );
-  const ids = verificationPlan({ profile: 'release', platforms }).map((x) => x.gateId);
+  const ids = releasePlan(platforms).map((x) => x.gateId);
   for (const id of ['default', 'web-e2e', 'windows-helper', 'windows-package'])
     expect(ids).toContain(id);
   for (const id of ['ios-host', 'macos-host', 'macos-update', 'e2e', 'harmony'])
     expect(ids).not.toContain(id);
-  expect(
-    verificationPlan({ profile: 'release', platforms: ['ios'] }).map((x) => x.gateId),
-  ).toContain('ios-host');
-  expect(verificationPlan({ purpose: 'pr', platforms: null }).map((x) => x.gateId)).toContain(
-    'ios-host',
-  );
+  expect(releasePlan(['ios']).map((x) => x.gateId)).toContain('ios-host');
+  expect(verificationPlan({}).map((x) => x.gateId)).toContain('ios-host');
 });

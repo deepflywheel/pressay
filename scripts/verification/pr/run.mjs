@@ -1,21 +1,17 @@
 import path from 'node:path';
 import {
   workspacePackages,
-  productVerificationPlan,
   assertToolchain,
   verificationStep,
 } from '../../../scripts/toolchain/scripts/verification.mjs';
 import { pullRequestScope } from './scope.mjs';
-import { harmonyStep, runPullRequest } from '../verify.mjs';
+import { prChecks, repositoryStep, harmonyStep, runPullRequest } from '../verify.mjs';
 
 const gitRoot = path.resolve(import.meta.dirname, '../../..');
 const code = '.';
 
 export function pressayPullRequestPlan(scope, packages = workspacePackages(), base) {
-  const verification = productVerificationPlan('pressay', {
-    purpose: 'pr',
-    profile: 'default',
-    platforms: null,
+  const verification = prChecks({
     packages,
     attestation: scope.attestation,
     ...(scope.full
@@ -67,16 +63,7 @@ export function pressayPullRequestPlan(scope, packages = workspacePackages(), ba
     const format = verification.find((step) => step.gateId === 'format:check');
     format.rawCommand.args.push('--base', base);
   }
-  if (!scope.full && scope.reasons?.repository) {
-    verification.push(
-      verificationStep('pressay', 'repository-tests', 'pnpm', [
-        '--dir',
-        '.',
-        'run',
-        'verify:repository',
-      ]),
-    );
-  }
+  if (scope.full || scope.reasons?.repository) verification.push(repositoryStep());
   if (scope.full || scope.reasons?.harmony) {
     verification.push(harmonyStep());
   }

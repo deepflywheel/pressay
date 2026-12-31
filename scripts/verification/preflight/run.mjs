@@ -199,7 +199,7 @@ export function pressayTestFilePaths(repositoryPaths) {
 /** Node tests are conducted against the actual acceptance script's single-layer glob, and are not included in the native test exemptions. */
 export function pressayRepositoryTestPaths(repositoryPaths, manifest) {
   if (
-    (manifest.dfLocalScripts ?? manifest.scripts)?.['verify:repository'] !==
+    (manifest.dfLocalScripts ?? manifest.scripts)?.['test:repository'] !==
     'node --test tests/repository/*.test.mjs'
   ) {
     throw new Error('Pressay 仓库测试入口与收集规则不一致');
@@ -218,12 +218,12 @@ export function pressayRepositoryTestPaths(repositoryPaths, manifest) {
 export const PRESSAY_NATIVE_TEST_ENTRIES = Object.freeze([
   Object.freeze({
     prefix: 'apps/desktop/tests/host/windows/OutputMuteTests.cs',
-    entry: 'pnpm run verify --gate windows-helper',
+    entry: 'pnpm run verify',
     reason: 'The Windows helper gate runs the C# mute tests against simulated playback devices.',
   }),
   Object.freeze({
     prefix: 'apps/desktop/tests/host/windows/clipboard-guard.test.ps1',
-    entry: 'pnpm run verify --gate windows-helper',
+    entry: 'pnpm run verify',
     reason: '剪贴板恢复测试征用 Windows 客机剪贴板，由 helper 门禁上传并显式调用',
   }),
   Object.freeze({
@@ -238,7 +238,7 @@ export const PRESSAY_NATIVE_TEST_ENTRIES = Object.freeze([
   }),
   Object.freeze({
     prefix: 'apps/mobile/ios/PressayMobileTests/',
-    entry: 'pnpm run verify --gate ios-host',
+    entry: 'pnpm run verify',
     reason: 'XCTest 征用宿主 CoreSimulator 与音频，属宿主独占，只在 ios-host 门禁执行',
   }),
 ]);

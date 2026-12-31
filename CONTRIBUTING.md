@@ -40,7 +40,7 @@ lockfile and checks the changed files supported by the web formatter.
 Documentation-only changes skip dependency installation.
 
 Run the affected builds, unit tests, and native checks locally. For server
-changes, run `pnpm run verify:repository` and follow the
+changes, run `pnpm verify` and follow the
 [server startup checks](README.md#build-and-run-locally). Install FFmpeg for
 server audio probe tests. In the PR, record what you ran, the platforms you
 verified, and any checks you need a maintainer to run. Maintainers use the

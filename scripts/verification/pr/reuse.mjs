@@ -63,7 +63,7 @@ export function contractDigest() {
   return directoryDigest(contracts);
 }
 
-// Only these two checks have equivalent commands in the daily and PR plans.
+// These checks have equivalent commands across PR launchers.
 // Drop dispatch metadata, not changes to flags, test inputs, loaders or tools.
 const sharedChecks = new Set(['test:product', 'format:check']);
 const dispatchMetadata = new Set([
@@ -198,9 +198,8 @@ function inputs(command, head) {
   }
 }
 
-export function withReceipt(command, run, { dailyHead } = {}) {
-  if (dailyHead !== undefined && !sharedChecks.has(command.gateId)) return run();
-  const head = dailyHead ?? process.env.DF_PR_HEAD;
+export function withReceipt(command, run) {
+  const head = process.env.DF_PR_HEAD;
   const key = inputs(command, head);
   if (!key) return run();
   const directory = path.join(root, 'artifacts/commands/verify/pr-passes');

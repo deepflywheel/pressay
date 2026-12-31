@@ -72,6 +72,6 @@ export function assertPressayDesktopExecution(
   // The development work tree cannot impersonate the host machine; the host rollback must be carried out by a still-running locked runner.
   const route = channel === 'df-macos-host' ? resolveHostVmRoute(run) : resolveE2ERoute(run);
   if (route.route !== 'host')
-    throw new Error('已配置客机，禁止在宿主直接运行 workload；请使用产品 verify --gate');
+    throw new Error('已配置客机，禁止在宿主直接运行 workload；请使用产品 verify');
   assertResourceLockContext([channel, 'macos-desktop', 'worktree'], repositoryRoot, { run });
 }

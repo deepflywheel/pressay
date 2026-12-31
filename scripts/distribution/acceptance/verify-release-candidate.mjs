@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { plan, run, releaseGateEvidencePath } from '../../verification/verify.mjs';
+import { releasePlan, run, releaseGateEvidencePath } from '../../verification/verify.mjs';
 import { createHash } from 'node:crypto';
 import {
   spawnWithResourceLocks,
@@ -57,10 +57,10 @@ if (locked) {
   if (process.platform === 'win32')
     process.env.DF_PRESSAY_RELEASE_BACKEND = candidate.platforms.includes('backend') ? '1' : '0';
   const platforms = candidateClients(candidate);
-  const commands = plan({ profile: 'release', platforms }).filter(
+  const commands = releasePlan(platforms).filter(
     (step) => !['windows-package', 'macos-update'].includes(step.gateId),
   );
-  run(commands, { profile: 'release', platforms, frozenCandidate: file });
+  run(commands, { platforms, frozenCandidate: file });
   const actualGates = [];
   for (const p of platforms) {
     if (p === 'windows') {

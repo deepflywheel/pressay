@@ -1,3 +1,4 @@
+import { prChecks } from '../../scripts/verification/verify.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
@@ -7,10 +8,7 @@ import {
   pressayPreflightPathSelected,
   pressayPreflightStages,
 } from '../../scripts/verification/preflight/run.mjs';
-import {
-  productVerificationPlan,
-  workspacePackages,
-} from '../../scripts/toolchain/scripts/verification.mjs';
+import { workspacePackages } from '../../scripts/toolchain/scripts/verification.mjs';
 
 const code = '';
 const packages = workspacePackages();
@@ -274,7 +272,7 @@ test('共享包覆盖自身、直接和传递消费者，也查看基线图', ()
   assert.ok(
     steps.find((step) => step.gateId === 'preflight').rawCommand.args.includes('@pressay/orphan'),
   );
-  const development = productVerificationPlan('pressay', {
+  const development = prChecks({
     apps: [],
     packages: after,
     productPackages: [orphan.name],
@@ -283,7 +281,7 @@ test('共享包覆盖自身、直接和传递消费者，也查看基线图', ()
   assert.ok(pressayPreflightStages({ apps: [] }).includes('test-collection'));
   assert.throws(
     () =>
-      productVerificationPlan('pressay', {
+      prChecks({
         apps: [],
         packages: [],
         productPackages: [orphan.name],
@@ -326,10 +324,16 @@ test('公共输入与人工确认同时变更时保留全部验证和专项包�
   }
   assert.equal(
     scoped.find((step) => step.gateId === 'attestation').rawCommand.args.at(-1),
-    'verify:attestation:prepared',
+    'test:bundle-scope',
   );
-  assert.ok(!ids(scoped).includes('test:release'), '专项已执行发布回归');
-  assert.deepEqual(ids(plan(manual)), ['install', 'format:check', 'app-deps-build', 'attestation']);
+  assert.equal(ids(scoped).filter((id) => id === 'test:release').length, 1);
+  assert.deepEqual(ids(plan(manual)), [
+    'install',
+    'format:check',
+    'app-deps-build',
+    'test:release',
+    'attestation',
+  ]);
   const full = plan(global, manual);
   assert.deepEqual(ids(full).slice(0, 5), [
     'install',
@@ -344,7 +348,7 @@ test('公共输入与人工确认同时变更时保留全部验证和专项包�
   });
   assert.deepEqual(
     full.filter((step) => step.gateId === 'attestation').map((step) => step.rawCommand.args.at(-1)),
-    ['verify:attestation:bundles'],
+    ['test:bundle-scope'],
   );
 });
 
@@ -456,8 +460,8 @@ test('产品测试与发布编排运行完整所属套件，真实客户端变�
   assert.ok(scope('scripts/distribution/transaction/unknown.mjs').full);
 });
 
-test('Full 与全量 PR 都保留六应用、全部宿主、仓库测试和 HarmonyOS，构建只准备一次', () => {
-  const full = productVerificationPlan('pressay', { profile: 'full', packages });
+test('Global and unknown inputs cover every host and prepare dependencies once', () => {
+  const full = plan('unknown-file');
   const pr = plan('pnpm-lock.yaml');
   for (const steps of [full, pr]) {
     const gates = ids(steps);
@@ -504,7 +508,7 @@ test('Windows 通道、部署编排和证明规则分别执行宿主、完整发
   assert.ok(ids(attestation).includes('ios-host'));
   assert.equal(
     attestation.find((step) => step.gateId === 'attestation').rawCommand.args.at(-1),
-    'verify:attestation:prepared',
+    'test:bundle-scope',
   );
 });
 
@@ -578,9 +582,12 @@ test('Desktop version-only scope requires a content comparison', async () => {
   assert.deepEqual(scope('apps/desktop/package.json').platforms, ['macos', 'windows']);
 });
 
-test('Full CI never adopts scoped PR shortcuts', () => {
-  const steps = productVerificationPlan('pressay', { profile: 'full', packages });
+test('Unscoped PRs never adopt scoped shortcuts', () => {
+  const steps = plan('unknown-file');
   assert.deepEqual(ids(steps), [
+    'install',
+    'prepare-android',
+    'prepare-macos',
     'app-deps-build',
     'preflight',
     'default',
@@ -589,12 +596,11 @@ test('Full CI never adopts scoped PR shortcuts', () => {
     'macos-host',
     'windows-helper',
     'e2e',
-    'harmony',
     'repository-tests',
+    'harmony',
   ]);
-  assert.equal(
-    steps.find((step) => step.gateId === 'default').environment.DF_PRESSAY_FULL_CHECKS,
-    '1',
+  assert.ok(
+    !steps.find((step) => step.gateId === 'default').environment.DF_PRESSAY_PR_MOBILE_PLATFORMS,
   );
   const args = steps.flatMap((step) => step.rawCommand.args);
   assert.ok(!args.includes('--hub') && !args.includes('--copy-only'));

@@ -3,7 +3,7 @@
 #
 # Scope: E2E macOS desktop, global shortcut testing, and system input injection testing run in the Tart guest machine.
 # Web and browser extensions' end-to-end testing is conducted on the host; platform-specific routing follows the unified repository the verification rules.
-# The access points are used in pnpm run verify --gate e2e and verify --gate macos-update; they are entered into the guest machine through this script.
+# The access points are used in pnpm run verify and verify:release; they are entered into the guest machine through this script.
 #
 #   df-macos-e2e run <host-dir> [--build '<host compilation>'] [--warm] -- <commands within VM>
 #       For official operation, use a clean, one-time runner; channel detection → host compilation → SSH image → run inside the VM → recycling → termination
@@ -1121,8 +1121,8 @@ cmd_init_base() {
 # When adding a new channel, register a line here; otherwise, the user will be considered unregistered and subject to audit.
 channel_owner() {
   case "$1" in
-    e2e)  echo "scripts/toolchain/scripts/e2e-vm/df-macos-e2e（macOS 桌面 E2E 客机通道，入口 pnpm run verify --gate e2e）" ;;
-    host) echo "scripts/toolchain/scripts/host-vm/（AX 契约通道，入口 pnpm run verify --gate macos-host）" ;;
+    e2e)  echo "scripts/toolchain/scripts/e2e-vm/df-macos-e2e（macOS 桌面 E2E 客机通道，入口 pnpm run verify）" ;;
+    host) echo "scripts/toolchain/scripts/host-vm/（AX 契约通道，入口 pnpm run verify）" ;;
     *)    return 1 ;;
   esac
 }

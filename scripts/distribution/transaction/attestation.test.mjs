@@ -1564,7 +1564,7 @@ describe('包反查', () => {
     }
   });
 
-  it('接线：移动端默认验收两端各打全部入口并反查，桌面生产构建记下三份包的输入、验收在构建后反查', () => {
+  it('接线：移动端默认验收两端各打全部入口并反查，桌面生产构建记下三份包的输入、验收在构建后反查', async () => {
     const mobile = JSON.parse(read(`${P}/mobile/package.json`)).scripts;
 
     expect(mobile.verify).toMatch(/&& pnpm run test:bundle-scope$/u);
@@ -1590,12 +1590,26 @@ describe('包反查', () => {
     // The entry point for running Local CI when only registering, samples, or use-case documents is to first build the dependencies between both ends, and then run the access control test and reverse check of the packages between both ends.
     const { dfLocalScripts } = JSON.parse(read('package.json'));
 
-    expect(dfLocalScripts['verify:attestation'].split(' && ')).toEqual([
-      'pnpm --filter "@pressay/mobile^..." --filter "@pressay/desktop^..." --sort --if-present run build',
-      'node scripts/runtime/run-local.mjs --script test:release',
-      'node scripts/runtime/run-local.mjs --script verify:attestation:bundles',
+    const { pressayPullRequestPlan } = await import('../../verification/pr/run.mjs');
+    const steps = pressayPullRequestPlan({
+      full: false,
+      apps: [],
+      platforms: [],
+      productPackages: [],
+      attestation: true,
+    });
+    expect(steps.map((step) => step.gateId)).toEqual([
+      'install',
+      'format:check',
+      'app-deps-build',
+      'test:release',
+      'attestation',
     ]);
-    expect(dfLocalScripts['verify:attestation:bundles'].split(' && ')).toEqual([
+    expect(steps[2].rawCommand.args).toEqual(
+      expect.arrayContaining(['@pressay/desktop^...', '@pressay/mobile^...']),
+    );
+    expect(steps.at(-1).rawCommand.args.at(-1)).toBe('test:bundle-scope');
+    expect(dfLocalScripts['test:bundle-scope'].split(' && ')).toEqual([
       'pnpm --filter @pressay/mobile run test:bundle-scope',
       'pnpm --filter @pressay/desktop run test:bundle-scope',
     ]);
