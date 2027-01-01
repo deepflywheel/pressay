@@ -15,6 +15,9 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     environment: 'node',
+    ...(process.platform === 'darwin' && process.argv.includes('--coverage')
+      ? { globalSetup: ['./tests/helpers/postgres-template.ts'] }
+      : {}),
     // Each file may start multiple real PostgreSQL clusters. Leave room for
     // initdb and other applications under macOS's shared memory segment limit.
     ...(process.platform === 'darwin' ? { maxWorkers: Math.min(8, availableParallelism()) } : {}),

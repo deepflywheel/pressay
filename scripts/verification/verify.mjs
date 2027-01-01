@@ -1,3 +1,4 @@
+import { assertResourceLockContext } from '../toolchain/scripts/agent-delivery/resource-locks.mjs';
 import { batches, parallelBatch } from './pr/parallel.mjs';
 import { contractDigest, withReceipt } from './pr/reuse.mjs';
 import { IOS_SIMULATOR_REQUIREMENTS } from '../../apps/mobile/scripts/ios-test-requirements.mjs';
@@ -17,8 +18,7 @@ import {
 import {
   PRESSAY_PREFLIGHT_COMMAND,
   PRESSAY_LOCAL_CI_GATE_DEFINITIONS,
-  pressayGateById,
-  pressayGateDefinitionsForTarget,
+  releaseGates,
   selectedPressayReleasePlatforms,
   parsePressayReleasePlatforms,
   pressayReleaseVerificationApps,
@@ -36,18 +36,6 @@ const formatStep = () => step('format:check', ['run', 'format:check', 'web']);
 
 export function verificationCommands(platforms, packages, dependenciesPrepared = false) {
   const apps = pressayReleaseVerificationApps(platforms);
-  if (apps === null && !dependenciesPrepared) {
-    return [
-      step('workspace-verify', [
-        '--filter',
-        '@pressay/*...',
-        '--sort',
-        '--if-present',
-        'run',
-        'verify',
-      ]),
-    ];
-  }
   const allApps = packages
     .filter((pkg) => pkg.directory.startsWith('apps/'))
     .map((pkg) => pkg.directory.split('/').at(-1));
@@ -60,15 +48,10 @@ export function verificationCommands(platforms, packages, dependenciesPrepared =
   });
 }
 
-export function productChecks(dependenciesPrepared, daily = false) {
+export function productChecks(dependenciesPrepared) {
   return [
     formatStep(),
-    // The normal local script builds dependencies before running Vitest.
-    // Keep that build unconditional, even on a test receipt hit.
-    ...(daily && !dependenciesPrepared
-      ? [step('product-test-deps', workspaceDependencyBuildArguments(null))]
-      : []),
-    dependenciesPrepared || daily
+    dependenciesPrepared
       ? step('test:product', [
           'exec',
           'vitest',
@@ -150,49 +133,43 @@ function scopedRegressionSteps(
           ),
         ]
       : []),
-    ...(!attestation && (allReleaseTests || releaseTests.size)
+    ...(attestation || allReleaseTests || releaseTests.size
       ? [
           vitest(
             'test:release',
             'config/vitest.release.config.mjs',
-            allReleaseTests ? [] : [...releaseTests],
+            attestation || allReleaseTests ? [] : [...releaseTests],
           ),
         ]
       : []),
   ];
 }
 
-export function plan({
-  apps = null,
-  packages = [],
-  productPackages = [],
-  profile = 'default',
-  gate = null,
-  purpose = 'development',
-  platforms = selectedPressayReleasePlatforms(),
-  prPlatforms = null,
-  attestation = false,
-  allProductTests = false,
-  allReleaseTests = false,
-} = {}) {
-  platforms = Array.isArray(platforms)
-    ? parsePressayReleasePlatforms(platforms.join(',') || 'none')
-    : parsePressayReleasePlatforms(platforms);
-  if (!['default', 'full', 'release', 'native'].includes(profile))
-    throw new Error('未知 Pressay 验收 profile');
-  if (!['development', 'pr'].includes(purpose)) throw new Error('未知 Pressay 验收用途');
-  if (purpose === 'pr' && (profile !== 'default' || gate || platforms !== null))
-    throw new Error('PR 不接受发布平台、profile 或单门禁覆盖');
-  if (platforms !== null && profile !== 'release')
-    throw new Error('发布平台仅用于 --profile release');
-  if (gate === 'release') throw new Error('发布验收使用 --profile release');
-  if (profile === 'release' && apps !== null) throw new Error('发布验收不得收窄 App 范围');
-  const release =
-    profile === 'release' || (gate && gate !== 'preflight' && !pressayGateById(gate).localCi);
+export function prChecks(options = {}) {
+  return checks(options, false, null);
+}
+
+export function releasePlan(platforms = null) {
+  const selected = parsePressayReleasePlatforms(
+    Array.isArray(platforms) ? platforms.join(',') || 'none' : platforms,
+  );
+  return checks({}, true, selected);
+}
+
+function checks(
+  {
+    apps = null,
+    packages = [],
+    productPackages = [],
+    prPlatforms = null,
+    attestation = false,
+    allProductTests = false,
+    allReleaseTests = false,
+  },
+  release,
+  platforms,
+) {
   const preflightPurpose = release ? 'release' : 'pr';
-  const dailyGates = PRESSAY_LOCAL_CI_GATE_DEFINITIONS;
-  const full = profile === 'full';
-  const pr = purpose === 'pr';
   const desktopCollectionPrepared = { DF_PRESSAY_DESKTOP_COLLECTION_PREPARED: '1' };
   const preflight = (selected = null, selectedPackages = [], dependenciesPrepared = false) =>
     verificationStep(
@@ -204,14 +181,14 @@ export function plan({
         ...(selected ? ['--apps', selected.join(',') || 'none'] : []),
         ...(selectedPackages.length ? ['--packages', selectedPackages.join(',')] : []),
         ...(prPlatforms === null ? [] : ['--pr-platforms', prPlatforms.join(',') || 'none']),
-        ...(pr || full ? ['--resource-locked'] : []),
+        ...(!release ? ['--resource-locked'] : []),
         ...(dependenciesPrepared ? ['--dependencies-prepared'] : []),
         '--purpose',
         preflightPurpose,
       ],
       {
         preflight: true,
-        ...(pr || full
+        ...(!release
           ? {
               resources:
                 selected && !selected.includes('desktop')
@@ -241,12 +218,12 @@ export function plan({
         ...(environment ? { environment } : {}),
       },
     );
-  const attestationStep = (script) =>
+  const attestationStep = () =>
     verificationStep(
       'pressay',
       'attestation',
       'pnpm',
-      ['exec', 'node', 'scripts/runtime/run-local.mjs', '--script', script],
+      ['exec', 'node', 'scripts/runtime/run-local.mjs', '--script', 'test:bundle-scope'],
       { resources: ['worktree'] },
     );
   // Release environment check runs first and fails within seconds: local dev-stack ports and,
@@ -263,60 +240,18 @@ export function plan({
       ],
       { preflight: true },
     );
-  if (profile === 'native') {
-    if (apps !== null || gate) throw new Error('原生验收不得与 App 或单门禁组合');
-    return [
-      preflight(['mobile']),
-      fromGate(pressayGateById('ios-host')),
-      verificationStep(
-        'pressay',
-        'ios-release-qa',
-        'pnpm',
-        ['--dir', 'apps/mobile', 'run', 'ios:qa', '--', '--build-only'],
-        {
-          resources: ['ios-host', 'worktree'],
-          platform: 'ios-host',
-          platformRequirements: IOS_SIMULATOR_REQUIREMENTS,
-        },
-      ),
-      verificationStep(
-        'pressay',
-        'android-release-qa',
-        'pnpm',
-        ['--dir', 'apps/mobile', 'run', 'android:qa'],
-        { resources: ['worktree'] },
-      ),
-    ];
-  }
-  if (gate === 'preflight') return [preflight()];
-  if (gate) {
-    const definitions = pressayGateDefinitionsForTarget(gate);
-    const releasePlatforms = [
-      ...new Set(definitions.map((definition) => definition.releasePlatform).filter(Boolean)),
-    ];
-    return [
-      ...(release ? [environmentStep(releasePlatforms)] : []),
-      preflight(),
-      ...definitions.map((definition) =>
-        fromGate(definition, definition.id === 'default' ? desktopCollectionPrepared : null),
-      ),
-    ];
-  }
   if (apps !== null) {
-    if (profile !== 'default') throw new Error('完整验收不得收窄 App 范围');
     const selected = apps.filter((app) => app !== 'attestation');
     const hasWorkspace = selected.length || productPackages.length;
     const runAttestation = attestation || apps.includes('attestation');
-    const prepared = pr
-      ? prepareDependencies(
-          runAttestation ? [...new Set([...selected, 'desktop', 'mobile'])] : selected,
-          productPackages,
-        )
-      : [];
+    const prepared = prepareDependencies(
+      runAttestation ? [...new Set([...selected, 'desktop', 'mobile'])] : selected,
+      productPackages,
+    );
     const commands = [
       formatStep(),
       ...prepared,
-      ...(hasWorkspace ? [preflight(selected, productPackages, pr)] : []),
+      ...(hasWorkspace ? [preflight(selected, productPackages, true)] : []),
     ];
     if (hasWorkspace) {
       const workspace = appVerificationCommands(
@@ -325,19 +260,16 @@ export function plan({
         packages,
         productPackages,
         ['worktree'],
-        { verifyDependencies: !pr, dependenciesPrepared: pr },
+        { verifyDependencies: false, dependenciesPrepared: true },
       );
       for (const step of workspace) {
-        if (
-          selected.includes('desktop') &&
-          ['desktop:verify', 'workspace-verify'].includes(step.gateId)
-        ) {
+        if (selected.includes('desktop') && step.gateId === 'desktop:verify') {
           step.environment = { ...desktopCollectionPrepared };
         }
         if (
           prPlatforms !== null &&
           selected.includes('mobile') &&
-          ['mobile:verify', 'workspace-verify'].includes(step.gateId)
+          step.gateId === 'mobile:verify'
         ) {
           step.environment = {
             ...step.environment,
@@ -349,19 +281,17 @@ export function plan({
       }
       commands.push(...workspace);
     }
-    if (pr)
-      commands.push(
-        ...scopedRegressionSteps(
-          selected,
-          productPackages,
-          runAttestation,
-          allProductTests,
-          allReleaseTests,
-        ),
-      );
-    if (runAttestation)
-      commands.push(attestationStep(pr ? 'verify:attestation:prepared' : 'verify:attestation'));
-    for (const definition of dailyGates) {
+    commands.push(
+      ...scopedRegressionSteps(
+        selected,
+        productPackages,
+        runAttestation,
+        allProductTests,
+        allReleaseTests,
+      ),
+    );
+    if (runAttestation) commands.push(attestationStep());
+    for (const definition of PRESSAY_LOCAL_CI_GATE_DEFINITIONS) {
       if (
         selected.includes(definition.app) &&
         (prPlatforms === null ||
@@ -373,64 +303,62 @@ export function plan({
     }
     return commands;
   }
-  if (profile === 'default' && purpose === 'development') {
-    // The outer development entry never accepts release flags. Forward the
-    // plan only to the product checks, without changing PR or gate selection.
-    const requested =
-      process.platform === 'win32' ||
-      (process.env.DF_PRESSAY_RELEASE_BACKEND === '1' &&
-        process.env.DF_PRESSAY_RELEASE_CHECKS === 'none')
-        ? parsePressayReleasePlatforms(process.env.DF_PRESSAY_RELEASE_CHECKS)
-        : null;
-    const check = fromGate(
-      pressayGateById('default'),
-      requested === null
-        ? undefined
-        : { DF_PRESSAY_RELEASE_PLATFORMS: requested.join(',') || 'none' },
-    );
-    // Only an ordinary full verification opts in. A release, explicit gate or
-    // host-specific plan never consumes the PR receipts through this path.
-    return [
-      {
-        ...check,
-        rawCommand: { ...check.rawCommand, args: [...check.rawCommand.args, '--daily-checks'] },
-        resources: [],
-      },
-    ];
-  }
-  const gates =
-    profile === 'release' ? pressayGateDefinitionsForTarget('release', platforms) : dailyGates;
+  const gates = release ? releaseGates(platforms) : PRESSAY_LOCAL_CI_GATE_DEFINITIONS;
   const selected = pressayReleaseVerificationApps(platforms);
   // On a shared Windows host the Android build uses WSL. Check ports first,
   // then require the full clean desktop immediately before interactive gates.
   const sharedHost =
-    profile === 'release' &&
+    release &&
     process.platform === 'win32' &&
     process.env.DF_PRESSAY_WSL_NODE &&
     platforms?.includes('windows') &&
     platforms.includes('android');
   const defaultEnvironment = {
     ...(selected === null || selected.includes('desktop') ? desktopCollectionPrepared : {}),
-    ...(pr || full ? { DF_PRESSAY_DEPENDENCIES_PREPARED: '1' } : {}),
-    ...(full ? { DF_PRESSAY_FULL_CHECKS: '1' } : {}),
+    ...(!release ? { DF_PRESSAY_DEPENDENCIES_PREPARED: '1' } : {}),
+    ...(release ? { DF_PRESSAY_RELEASE_TESTS: '1' } : {}),
   };
   return [
-    ...(profile === 'release'
+    ...(release
       ? [environmentStep(sharedHost ? platforms.filter((p) => p !== 'windows') : platforms)]
       : []),
-    ...(pr || full ? prepareDependencies(null) : []),
-    preflight(selected, [], pr || full),
+    ...(!release ? prepareDependencies(null) : []),
+    preflight(selected, [], !release),
     ...gates.flatMap((definition) => [
       ...(sharedHost && definition.id === 'windows-helper'
         ? [environmentStep(platforms, 'windows-environment')]
         : []),
       fromGate(definition, definition.id === 'default' ? defaultEnvironment : null),
     ]),
-    ...(full ? [harmonyStep()] : []),
-    ...(attestation ? [attestationStep('verify:attestation:bundles')] : []),
+    ...(release && (!platforms || platforms.includes('ios'))
+      ? [
+          verificationStep(
+            'pressay',
+            'ios-release-qa',
+            'pnpm',
+            ['--dir', 'apps/mobile', 'run', 'ios:qa', '--', '--build-only'],
+            {
+              resources: ['ios-host', 'worktree'],
+              platform: 'ios-host',
+              platformRequirements: IOS_SIMULATOR_REQUIREMENTS,
+            },
+          ),
+        ]
+      : []),
+    ...(release && platforms === null ? [harmonyStep()] : []),
+    ...(release && (platforms === null || process.platform !== 'win32') ? [repositoryStep()] : []),
+    ...(attestation ? [attestationStep()] : []),
   ];
 }
 
+export const repositoryStep = () =>
+  verificationStep(
+    'pressay',
+    'repository-tests',
+    'node',
+    ['scripts/runtime/run-local.mjs', '--script', 'test:repository'],
+    { resources: ['worktree'] },
+  );
 export const harmonyStep = () =>
   verificationStep(
     'pressay',
@@ -638,38 +566,10 @@ export function run(
   { identity = sourceIdentity, evidencePath = releaseGateEvidencePath, log = process.stderr } = {},
 ) {
   if (options.platforms !== undefined && options.platforms !== null) {
-    if (options.profile !== 'release') throw new Error('--platforms 仅用于 --profile release');
-    // Consistent with plan(): An empty platform in array form means none (only backend, only website).
     const platforms = parsePressayReleasePlatforms(
       Array.isArray(options.platforms) ? options.platforms.join(',') || 'none' : options.platforms,
     );
     process.env.DF_PRESSAY_RELEASE_PLATFORMS = platforms.join(',') || 'none';
-  }
-  if (options.profile === 'full' && execute === executeVerificationStep) {
-    const results = [];
-    for (const batch of batches(siteRun(commands))) {
-      const start = performance.now();
-      const records =
-        batch.length === 1 ? runVerificationPlan(batch, execute) : parallelBatch(batch);
-      if (batch.length > 1) assertBatch(batch, records);
-      for (const [index, record] of records.entries()) {
-        console.log(
-          '[full-step]',
-          JSON.stringify({
-            gateId: batch[index].gateId,
-            durationMs: Math.round(performance.now() - start),
-            ...record,
-          }),
-        );
-        if (record.status !== 'passed' || record.exitCode !== 0)
-          throw new Error('Incomplete Full CI: ' + batch[index].gateId);
-      }
-      results.push(...records);
-    }
-    return results;
-  }
-  if (options.profile !== 'release') {
-    return runVerificationPlan(commands, execute);
   }
   const source = identity(),
     startedAt = new Date().toISOString(),
@@ -764,53 +664,26 @@ function assertBatch(batch, records) {
     throw new Error('Incomplete PR batch');
 }
 
+// The workspace batch runs under the parent gate's lock. It cannot select a plan.
 if (import.meta.main) {
-  const depsPrepared = process.env.DF_PRESSAY_DEPENDENCIES_PREPARED === '1';
-  const daily =
-    process.argv.includes('--daily-checks') &&
-    !depsPrepared &&
-    !process.env.DF_PRESSAY_RELEASE_PLATFORMS;
-  const checks = process.argv.includes('--product-checks')
-    ? productChecks(depsPrepared, daily)
-    : [];
-  const planSteps = [
-    ...checks,
-    ...verificationCommands(
-      selectedPressayReleasePlatforms(),
-      workspacePackages(),
-      depsPrepared || daily,
-    ),
+  if (process.argv.length !== 2) throw Error('Unexpected workspace arguments');
+  assertResourceLockContext(['worktree'], gitRoot);
+  const prepared = process.env.DF_PRESSAY_DEPENDENCIES_PREPARED === '1';
+  const steps = [
+    ...productChecks(prepared),
+    ...verificationCommands(selectedPressayReleasePlatforms(), workspacePackages(), prepared),
   ];
-  const prepared =
-    depsPrepared && (process.env.DF_PR_HEAD || process.env.DF_PRESSAY_FULL_CHECKS === '1');
-  if (daily || prepared) {
-    let dailyHead;
-    if (daily) {
-      const mobile = planSteps.find((step) => step.gateId === 'mobile:verify');
-      if (mobile) mobile.environment = { DF_PRESSAY_DAILY_MOBILE: '1' };
-    }
-    if (daily && existsSync(path.join(gitRoot, '.git'))) {
-      try {
-        const source = sourceIdentity();
-        if (!source.dirty) dailyHead = source.head;
-      } catch {
-        // Standalone source archives run all checks.
-      }
-    }
-    for (const batch of batches(daily ? siteRun(planSteps) : planSteps)) {
-      if (batch.length === 1) {
-        const [command] = batch;
-        const execute = () => runVerificationPlan(batch)[0];
-        if (daily && !dailyHead) execute();
-        else withReceipt(command, execute, { dailyHead });
-      } else {
+  if (!prepared) runVerificationPlan(steps);
+  else
+    for (const batch of batches(steps)) {
+      if (batch.length === 1) withReceipt(batch[0], () => runVerificationPlan(batch)[0]);
+      else {
         const records = parallelBatch(batch);
         assertBatch(batch, records);
         for (const record of records) {
-          console.log(daily ? '[daily-step]' : '[pr-step]', JSON.stringify(record));
+          console.log('[pr-step]', JSON.stringify(record));
           if (record.status !== 'passed') throw new Error(record.name + ' missing');
         }
       }
     }
-  } else runVerificationPlan(planSteps);
 }

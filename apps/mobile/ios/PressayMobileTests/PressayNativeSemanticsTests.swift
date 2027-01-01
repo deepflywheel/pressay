@@ -48,10 +48,10 @@ final class PressayNativeSemanticsTests: XCTestCase {
 
   func test_交付慢提示沿用停录时钟且不得覆盖重试或新任务() {
     let delay = PressayKeyboardRunResultPolicy.waitDelay
-    XCTAssertEqual(delay(0), 2)
-    XCTAssertEqual(delay(1_999), 0.001, accuracy: 0.0001)
-    XCTAssertEqual(delay(2_000), 0)
-    XCTAssertEqual(delay(2_501), 0)
+    XCTAssertEqual(delay(0), 3)
+    XCTAssertEqual(delay(2_999), 0.001, accuracy: 0.0001)
+    XCTAssertEqual(delay(3_000), 0)
+    XCTAssertEqual(delay(3_501), 0)
     let show = PressayKeyboardRunResultPolicy.canShowWait
     XCTAssertTrue(show("a", "a", nil, false, true, false))
     XCTAssertFalse(show("a", "a", "a", false, true, false))

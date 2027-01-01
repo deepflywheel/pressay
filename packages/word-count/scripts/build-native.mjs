@@ -1,3 +1,7 @@
+import {
+  nativeIdentity,
+  withLibraries,
+} from '../../../scripts/development/cache/test-libraries.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -47,13 +51,38 @@ if (platform === 'ios') {
   const libraries = [];
   for (const arch of architectures) {
     const directory = path.join(output, arch);
-    build(directory, [
-      '-DCMAKE_SYSTEM_NAME=iOS',
-      '-DCMAKE_OSX_SYSROOT=' + sdk,
-      '-DCMAKE_OSX_ARCHITECTURES=' + arch,
-      '-DCMAKE_OSX_DEPLOYMENT_TARGET=' + minimum,
-    ]);
-    libraries.push(path.join(directory, 'libpressay_word_count_core.a'));
+    const compile = () =>
+      build(directory, [
+        '-DCMAKE_SYSTEM_NAME=iOS',
+        '-DCMAKE_OSX_SYSROOT=' + sdk,
+        '-DCMAKE_OSX_ARCHITECTURES=' + arch,
+        '-DCMAKE_OSX_DEPLOYMENT_TARGET=' + minimum,
+      ]);
+    const library = path.join(directory, 'libpressay_word_count_core.a');
+    if (
+      sdk === 'iphonesimulator' &&
+      process.env.DF_BUILD_CACHE !== 'off' &&
+      process.env.DF_PRESSAY_TEST_LIBRARIES === '1'
+    ) {
+      const identity = {
+        name: 'ios-word-count',
+        sdk,
+        arch,
+        minimum,
+        xcode: execFileSync('xcodebuild', ['-version'], { encoding: 'utf8' }),
+        sdkBuild: execFileSync('xcrun', ['--sdk', sdk, '--show-sdk-build-version'], {
+          encoding: 'utf8',
+        }),
+        ...nativeIdentity([
+          source,
+          import.meta.filename,
+          path.join(import.meta.dirname, 'generate-native-data.mjs'),
+          path.resolve(source, '../../../scripts/development/cache/native-source-cache.mjs'),
+        ]),
+      };
+      withLibraries(identity, [library], compile);
+    } else compile();
+    libraries.push(library);
   }
   mkdirSync(output, { recursive: true });
   execFileSync(

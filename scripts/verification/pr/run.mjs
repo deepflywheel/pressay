@@ -1,21 +1,17 @@
 import path from 'node:path';
 import {
   workspacePackages,
-  productVerificationPlan,
   assertToolchain,
   verificationStep,
 } from '../../../scripts/toolchain/scripts/verification.mjs';
 import { pullRequestScope } from './scope.mjs';
-import { harmonyStep, runPullRequest } from '../verify.mjs';
+import { prChecks, repositoryStep, harmonyStep, runPullRequest } from '../verify.mjs';
 
 const gitRoot = path.resolve(import.meta.dirname, '../../..');
 const code = '.';
 
 export function pressayPullRequestPlan(scope, packages = workspacePackages(), base) {
-  const verification = productVerificationPlan('pressay', {
-    purpose: 'pr',
-    profile: 'default',
-    platforms: null,
+  const verification = prChecks({
     packages,
     attestation: scope.attestation,
     ...(scope.full
@@ -28,24 +24,62 @@ export function pressayPullRequestPlan(scope, packages = workspacePackages(), ba
           allReleaseTests: Boolean(scope.reasons?.releaseTests),
         }),
   });
+  // Do not narrow a mixed diff, including a dependency selected by either graph.
+  const only = (reason) =>
+    !scope.full &&
+    scope.reasons?.[reason]?.length > 0 &&
+    Object.values(scope.reasons)
+      .flat()
+      .every((file) => scope.reasons[reason].includes(file));
+  if (only('mobileCopy')) {
+    const mobile = verification.findIndex((step) => step.gateId === 'mobile:verify');
+    if (mobile < 0) throw Error('Missing mobile checks');
+    const checks = ['locales:check', 'lint', 'typecheck', 'test:coverage'];
+    if (scope.reasons.mobileBundle) checks.push('test:bundle-scope');
+    verification.splice(
+      mobile,
+      1,
+      ...checks.map((name) =>
+        verificationStep(
+          'pressay',
+          'mobile:' + name,
+          'pnpm',
+          ['--dir', 'apps/mobile', 'run', name],
+          { resources: ['worktree'] },
+        ),
+      ),
+    );
+  }
+  if (only('homePage') || only('transactionPage')) {
+    const browser = verification.find((step) => step.gateId === 'web-e2e');
+    // Keep all login, checkout and download journeys, including locale variants.
+    const core =
+      'browser/(locale|auth|billing|download)/|browser/site/(analytics|header-|footer|system-theme|theme-defaults|typography)';
+    browser.rawCommand.args.push(
+      only('homePage') ? core + '|browser/home/' : core + '|browser/home/scene-copy',
+    );
+  }
+  if (only('desktopUi')) {
+    const host = verification.findIndex((step) => step.gateId === 'macos-host');
+    if (host < 0) throw Error('Missing macOS host gate');
+    verification.splice(host, 1);
+    // Version changes also need the upgrade scenarios.
+    if (!scope.reasons.desktopUi.includes('apps/desktop/package.json'))
+      verification.find((step) => step.gateId === 'e2e').rawCommand.args.push('--hub');
+  }
   if (!scope.full && base) {
     // The caller supplied the verified ancestor from the complete PR interval.
     const format = verification.find((step) => step.gateId === 'format:check');
     format.rawCommand.args.push('--base', base);
   }
-  if (!scope.full && scope.reasons?.repository) {
-    verification.push(
-      verificationStep('pressay', 'repository-tests', 'pnpm', [
-        '--dir',
-        '.',
-        'run',
-        'verify:repository',
-      ]),
-    );
-  }
+  if (scope.full || scope.reasons?.repository) verification.push(repositoryStep());
   if (scope.full || scope.reasons?.harmony) {
     verification.push(harmonyStep());
   }
+  return [...preparationSteps(scope.platforms), ...verification];
+}
+
+export function preparationSteps(platforms) {
   const prepare = (id, script, args, resources) =>
     verificationStep('pressay', id, 'node', [`${code}/scripts/${script}.mjs`, ...args], {
       resources,
@@ -57,7 +91,7 @@ export function pressayPullRequestPlan(scope, packages = workspacePackages(), ba
       ['install', '--skip-test-machine-prep'],
       ['worktree'],
     ),
-    ...scope.platforms
+    ...platforms
       .filter((platform) => ['android', 'macos'].includes(platform))
       .map((platform) =>
         prepare(
@@ -67,7 +101,6 @@ export function pressayPullRequestPlan(scope, packages = workspacePackages(), ba
           ['worktree'],
         ),
       ),
-    ...verification,
   ];
 }
 

@@ -73,7 +73,7 @@ function fixture(t) {
       ],
     },
   };
-  function run({ env = {}, step = command, beforeReturn = '', daily = false } = {}) {
+  function run({ env = {}, step = command, beforeReturn = '' } = {}) {
     const log = execFileSync(
       process.execPath,
       [
@@ -85,14 +85,14 @@ function fixture(t) {
       const result = withReceipt(${JSON.stringify(step)}, () => {
         ${beforeReturn}
         return {status:'passed',exitCode:0};
-      }, ${JSON.stringify(daily ? { dailyHead: environment.DF_PR_HEAD } : {})});
+      });
       console.log(result.reused ? 'hit' : 'miss');
     `,
       ],
       {
         cwd,
         encoding: 'utf8',
-        env: { ...environment, ...(daily ? { DF_PR_HEAD: undefined } : {}), ...env },
+        env: { ...environment, ...env },
       },
     );
     assert.ok(!log.includes(directory) && !log.includes('private test document'));
@@ -153,7 +153,7 @@ test('检查过程中契约发生变化不写回执，语法解析器改动后�
   assert.equal(run(), 'hit');
 });
 
-test('完整 PR 和普通验证双向复用同一项纯检查，子集、不同命令和新工具链不共用', (t) => {
+test('PR launchers share only identical checks and invalidate different inputs', (t) => {
   const { cwd, run, command, built, modules } = fixture(t);
   const pr = {
     DF_PR_MANAGED_GROUP: '1',
@@ -164,8 +164,7 @@ test('完整 PR 和普通验证双向复用同一项纯检查，子集、不同�
     PATH: process.env.PATH,
     npm_lifecycle_event: 'repo:verify:pr',
   };
-  const daily = {
-    daily: true,
+  const direct = {
     env: {
       npm_lifecycle_event: 'verify',
       PNPM_SCRIPT_SRC_DIR: cwd,
@@ -179,12 +178,12 @@ test('完整 PR 和普通验证双向复用同一项纯检查，子集、不同�
     },
   };
   assert.equal(run({ env: pr }), 'miss');
-  assert.equal(run(daily), 'hit');
+  assert.equal(run(direct), 'hit');
   const format = {
     gateId: 'format:check',
     rawCommand: { command: 'pnpm', args: ['--dir', '.', 'run', 'format:check', 'web'] },
   };
-  assert.equal(run({ ...daily, step: format }), 'miss');
+  assert.equal(run({ ...direct, step: format }), 'miss');
   assert.equal(run({ env: pr, step: format }), 'hit');
   const scoped = structuredClone(command);
   scoped.rawCommand.args.push('tests/server/contract-fields.test.ts');
@@ -194,20 +193,19 @@ test('完整 PR 和普通验证双向复用同一项纯检查，子集、不同�
   assert.equal(run({ step: redirected }), 'miss');
   assert.equal(
     run({
-      daily: true,
       env: { PATH: [join(cwd, 'extra-tools'), process.env.PATH].join(delimiter) },
     }),
     'miss',
   );
-  assert.equal(run({ daily: true, env: { NODE_OPTIONS: '--no-warnings' } }), 'miss');
-  assert.equal(run({ daily: true, env: { DF_PRESSAY_PR_FRESH: '1' } }), 'miss');
-  assert.equal(run({ daily: true, env: { DF_PRESSAY_RELEASE_FRESH: '1' } }), 'miss');
+  assert.equal(run({ env: { NODE_OPTIONS: '--no-warnings' } }), 'miss');
+  assert.equal(run({ env: { DF_PRESSAY_PR_FRESH: '1' } }), 'miss');
+  assert.equal(run({ env: { DF_PRESSAY_RELEASE_FRESH: '1' } }), 'miss');
   writeFileSync(built, 'exports.version=2;');
-  assert.equal(run(daily), 'miss');
+  assert.equal(run(direct), 'miss');
   writeFileSync(join(cwd, 'node_modules/vitest/package.json'), '{"version":"2.0.0"}');
-  assert.equal(run(daily), 'miss');
+  assert.equal(run(direct), 'miss');
   writeFileSync(modules, 'packageManager: pnpm@11.0.0');
-  assert.equal(run(daily), 'miss');
+  assert.equal(run(direct), 'miss');
   assert.equal(run({ env: pr }), 'hit');
 });
 
@@ -219,20 +217,20 @@ test('初次安装未完成、缺 Git 元数据或检查不通过时始终执行
     'web-e2e',
     'test:release',
     'default',
-    'mobile:lint',
+    'ios-host',
   ]) {
-    for (let i = 0; i < 2; i++) assert.equal(run({ step: { gateId }, daily: true }), 'miss');
+    for (let i = 0; i < 2; i++) assert.equal(run({ step: { gateId } }), 'miss');
   }
-  const failure = { daily: true, beforeReturn: "return {status:'failed',exitCode:1};" };
+  const failure = { beforeReturn: "return {status:'failed',exitCode:1};" };
   assert.equal(run(failure), 'miss');
-  assert.equal(run({ daily: true }), 'miss');
-  assert.equal(run({ daily: true }), 'hit');
+  assert.equal(run({}), 'miss');
+  assert.equal(run({}), 'hit');
   rmSync(modules);
-  assert.equal(run({ daily: true }), 'miss');
-  assert.equal(run({ daily: true }), 'miss');
+  assert.equal(run({}), 'miss');
+  assert.equal(run({}), 'miss');
   writeFileSync(modules, 'packageManager: pnpm@10.0.0');
-  assert.equal(run({ daily: true }), 'hit');
+  assert.equal(run({}), 'hit');
   rmSync(join(cwd, '.git'), { recursive: true, force: true });
-  assert.equal(run({ daily: true }), 'miss');
+  assert.equal(run({}), 'miss');
   assert.equal(run(), 'miss');
 });

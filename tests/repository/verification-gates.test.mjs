@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -10,12 +11,13 @@ import {
   PRESSAY_PREFLIGHT_RESOURCES,
   PRESSAY_RELEASE_GATE_IDS,
   pressayGateById,
-  pressayGateDefinitionsForTarget,
+  releaseGates,
   parsePressayReleasePlatforms,
   pressayPreflightResources,
 } from '../../scripts/verification/gates.mjs';
 import {
-  plan as pressayPlan,
+  prChecks as pressayPlan,
+  releasePlan,
   run as pressayRun,
   runPullRequest,
 } from '../../scripts/verification/verify.mjs';
@@ -25,15 +27,13 @@ import os from 'node:os';
 
 // Release acceptance via DF_PRESSAY_RELEASE_PLATFORMS; the platform selection is passed to the sub-door access; this document is created according to respective parameters, and does not inherit external selections.
 delete process.env.DF_PRESSAY_RELEASE_PLATFORMS;
-const publicPressayGatePlan = (target, platforms = null) =>
-  pressayPlan(target === 'release' ? { profile: 'release', platforms } : { gate: target }).map(
-    (step) => ({
-      id: step.gateId,
-      ...step.rawCommand,
-      resources: step.resources,
-      platform: step.platform,
-    }),
-  );
+const releaseSteps = (platforms = null) =>
+  releasePlan(platforms).map((step) => ({
+    id: step.gateId,
+    ...step.rawCommand,
+    resources: step.resources,
+    platform: step.platform,
+  }));
 import { workspacePackages } from '../../scripts/toolchain/scripts/verification.mjs';
 
 const directory = path.dirname(
@@ -54,11 +54,8 @@ test('Pressay gate registry 唯一拥有完整 release 顺序和资源层级', (
     'e2e',
   ]);
   assert.equal(
-    new Set(
-      PRESSAY_GATE_DEFINITIONS.filter(({ humanVisible }) => humanVisible).map(
-        ({ script }) => script,
-      ),
-    ).size,
+    new Set(PRESSAY_GATE_DEFINITIONS.filter(({ script }) => script).map(({ script }) => script))
+      .size,
     8,
   );
   assert.ok(PRESSAY_GATE_DEFINITIONS.every(({ resources }) => resources.length > 0));
@@ -95,7 +92,9 @@ test('Pressay gate registry 唯一拥有完整 release 顺序和资源层级', (
     ],
   );
   assert.deepEqual(
-    publicPressayGatePlan('release').map(({ platform }) => platform),
+    releaseSteps()
+      .slice(0, 2 + PRESSAY_RELEASE_GATE_IDS.length)
+      .map(({ platform }) => platform),
     [
       null,
       null,
@@ -111,7 +110,7 @@ test('Pressay gate registry 唯一拥有完整 release 顺序和资源层级', (
     ],
   );
   assert.ok(PRESSAY_GATE_DEFINITIONS.every(({ requiresPreflight }) => requiresPreflight));
-  assert.equal(pressayGateById('ios-ticket-lifecycle').humanVisible, false);
+  assert.equal(pressayGateById('ios-ticket-lifecycle').localCi, false);
   assert.deepEqual(
     PRESSAY_LOCAL_CI_GATE_DEFINITIONS,
     PRESSAY_GATE_DEFINITIONS.filter(({ localCi }) => localCi),
@@ -119,26 +118,28 @@ test('Pressay gate registry 唯一拥有完整 release 顺序和资源层级', (
   assert.equal(PRESSAY_LOCAL_CI_GATE_DEFINITIONS.length, 6);
   assert.ok(!PRESSAY_LOCAL_CI_GATE_DEFINITIONS.some(({ id }) => id === 'ios-ticket-lifecycle'));
   assert.deepEqual(
-    pressayGateDefinitionsForTarget('release').map(({ id }) => id),
+    releaseGates().map(({ id }) => id),
     PRESSAY_RELEASE_GATE_IDS,
   );
 });
 
-test('公共单 gate 与 release 都只执行一次 preflight，发布门禁之前先做环境检查', () => {
-  assert.deepEqual(
-    publicPressayGatePlan('windows-package').map(({ id }) => id),
-    ['environment', 'preflight', 'windows-package'],
-  );
-  const releasePlan = publicPressayGatePlan('release').map(({ id }) => id);
-  assert.deepEqual(releasePlan, ['environment', 'preflight', ...PRESSAY_RELEASE_GATE_IDS]);
-  assert.equal(releasePlan.filter((id) => id === 'preflight').length, 1);
-  assert.throws(() => publicPressayGatePlan('unknown'), /未知 Pressay gate/u);
+test('Release checks run exactly one preflight before all required platform checks', () => {
+  const ids = releaseSteps().map((step) => step.id);
+  assert.deepEqual(ids, [
+    'environment',
+    'preflight',
+    ...PRESSAY_RELEASE_GATE_IDS,
+    'ios-release-qa',
+    'harmony',
+    'repository-tests',
+  ]);
+  assert.throws(() => pressayGateById('unknown'), /未知 Pressay gate/u);
 });
 
 test('完整产品与 Desktop PR 计划都没有发行门禁或发行准备阶段', () => {
   const packages = workspacePackages();
   for (const appScopes of [{ pressay: null }, { pressay: ['desktop'] }]) {
-    const plan = pressayPlan({ apps: appScopes.pressay, packages, purpose: 'pr' });
+    const plan = pressayPlan({ apps: appScopes.pressay, packages });
     assert.ok(!plan.some((step) => ['windows-package', 'macos-update'].includes(step.gateId)));
     assert.ok(plan.some((step) => step.gateId === 'windows-helper'));
     assert.ok(plan.some((step) => step.gateId === 'e2e'));
@@ -146,20 +147,29 @@ test('完整产品与 Desktop PR 计划都没有发行门禁或发行准备阶�
   for (const id of ['windows-package', 'macos-update']) {
     const registry = pressayGateById(id);
     assert.equal(registry.localCi, false);
-    assert.ok(publicPressayGatePlan('release').some((step) => step.id === id));
-    const preflight = publicPressayGatePlan(id).find((step) => step.id === 'preflight');
+    assert.ok(releaseSteps().some((step) => step.id === id));
+    const preflight = releaseSteps().find((step) => step.id === 'preflight');
     assert.deepEqual(preflight.args.slice(-2), ['--purpose', 'release']);
   }
 });
 
-test('产品 verify 拥有验收定义与全部显式门禁', () => {
-  assert.equal(
-    pressayPackage.scripts.verify,
-    'node scripts/toolchain/scripts/verification.mjs pressay',
+test('Only PR, release and benchmark commands are public', () => {
+  assert.deepEqual(
+    Object.keys(pressayPackage.scripts)
+      .filter((name) => /^verify(:|$)/u.test(name))
+      .sort(),
+    ['verify', 'verify:benchmark', 'verify:release'],
   );
-  for (const definition of PRESSAY_GATE_DEFINITIONS.filter((d) => d.humanVisible)) {
-    assert.ok(publicPressayGatePlan(definition.id).some((step) => step.id === definition.id));
+  assert.equal(pressayPackage.scripts.verify, 'node scripts/verify-pr.mjs');
+  for (const pkg of workspacePackages()) {
+    assert.deepEqual(
+      Object.keys(pkg.scripts ?? {}).filter((key) => key.startsWith('verify:')),
+      [],
+      pkg.name,
+    );
   }
+  for (const definition of PRESSAY_GATE_DEFINITIONS)
+    assert.ok(releaseSteps().some((step) => step.id === definition.id));
 });
 
 test('公开桌面打包入口也必须先执行统一 preflight', () => {
@@ -203,14 +213,8 @@ test('每个附加门禁在 registry 声明唯一 App owner', () => {
 });
 
 test('票据生命周期只在完整发布验收选择，日常 iOS 验收不选择', () => {
-  assert.deepEqual(
-    publicPressayGatePlan('ios-host').map(({ id }) => id),
-    ['preflight', 'ios-host'],
-  );
-  assert.equal(
-    publicPressayGatePlan('release').filter(({ id }) => id === 'ios-ticket-lifecycle').length,
-    1,
-  );
+  assert.ok(!pressayPlan().some((step) => step.gateId === 'ios-ticket-lifecycle'));
+  assert.equal(releaseSteps().filter(({ id }) => id === 'ios-ticket-lifecycle').length, 1);
   const gate = pressayGateById('ios-ticket-lifecycle');
   assert.equal(gate.localCi, false);
   assert.deepEqual(gate.resources, ['ios-host', 'worktree']);
@@ -219,15 +223,21 @@ test('票据生命周期只在完整发布验收选择，日常 iOS 验收不选
 
 test('发布平台选择只过滤专属门禁，默认和离线 App 验收保留', () => {
   assert.deepEqual(
-    publicPressayGatePlan('release', ['macos']).map((g) => g.id),
+    releaseSteps(['macos'])
+      .filter((step) => step.id !== 'repository-tests')
+      .map((g) => g.id),
     ['environment', 'preflight', 'default', 'web-e2e', 'macos-host', 'macos-update', 'e2e'],
   );
   assert.deepEqual(
-    publicPressayGatePlan('release', ['windows']).map((g) => g.id),
+    releaseSteps(['windows'])
+      .filter((step) => step.id !== 'repository-tests')
+      .map((g) => g.id),
     ['environment', 'preflight', 'default', 'web-e2e', 'windows-helper', 'windows-package'],
   );
   assert.deepEqual(
-    publicPressayGatePlan('release', []).map((g) => g.id),
+    releaseSteps([])
+      .filter((step) => step.id !== 'repository-tests')
+      .map((g) => g.id),
     ['environment', 'preflight', 'default', 'web-e2e'],
   );
   assert.deepEqual(pressayPreflightResources(['macos']), ['worktree']);
@@ -243,28 +253,13 @@ test('发布平台参数拒绝空、重复和未知平台，未选择时保留�
   }
 });
 
-test('真实接入回归在完整与局部 App 验收中只运行一次，不重复进入平台专项或人工确认', async () => {
-  const { productVerificationPlan } =
-    await import('../../scripts/toolchain/scripts/verification.mjs');
-  const packages = [
-    {
-      name: '@pressay/web',
-      directory: 'apps/web',
-      dependencies: [],
-      scripts: { verify: 'checks' },
-    },
-  ];
-  for (const options of [{}, { apps: ['web'], packages }]) {
-    const commands = productVerificationPlan('pressay', options);
+test('Repository regressions run once in unscoped PR and release checks', async () => {
+  const { pressayPullRequestPlan } = await import('../../scripts/verification/pr/run.mjs');
+  for (const commands of [releasePlan(), pressayPullRequestPlan({ full: true, platforms: [] })])
     assert.equal(commands.filter((step) => step.gateId === 'repository-tests').length, 1);
-  }
-  for (const options of [{ gate: 'preflight' }, { apps: ['attestation'], packages }]) {
-    assert.ok(
-      productVerificationPlan('pressay', options).every(
-        (step) => step.gateId !== 'repository-tests',
-      ),
-    );
-  }
+  assert.ok(
+    !pressayPlan({ apps: ['attestation'] }).some((step) => step.gateId === 'repository-tests'),
+  );
 });
 
 test('PR 验证把逐道结果归档为候选证据，发布事务据此判定门禁实际通过', () => {
@@ -351,24 +346,31 @@ test('PR 验证把逐道结果归档为候选证据，发布事务据此判定�
 test('发布验收接受数组形式的空平台列表，仅后端范围不在平台解析处抛错', () => {
   const saved = process.env.DF_PRESSAY_RELEASE_PLATFORMS;
   try {
-    assert.throws(
-      () => pressayRun([], { profile: 'release', platforms: [] }),
-      /干净 HEAD 与非空计划/u,
-    );
+    assert.throws(() => pressayRun([], { platforms: [] }), /干净 HEAD 与非空计划/u);
     assert.equal(process.env.DF_PRESSAY_RELEASE_PLATFORMS, 'none');
-    assert.throws(
-      () => pressayRun([], { profile: 'release', platforms: ['macos', 'macos'] }),
-      /不重复列表/u,
-    );
+    assert.throws(() => pressayRun([], { platforms: ['macos', 'macos'] }), /不重复列表/u);
   } finally {
     if (saved === undefined) delete process.env.DF_PRESSAY_RELEASE_PLATFORMS;
     else process.env.DF_PRESSAY_RELEASE_PLATFORMS = saved;
   }
 });
 
-test('原生验收计划保留 iOS 宿主门禁与两个平台的独立 QA', () => {
-  assert.deepEqual(
-    pressayPlan({ profile: 'native' }).map((step) => step.gateId),
-    ['preflight', 'ios-host', 'ios-release-qa', 'android-release-qa'],
-  );
+test('Native QA follows the release platform selection', () => {
+  for (const platform of ['ios', 'android']) {
+    const ids = releaseSteps([platform]).map((step) => step.id);
+    assert.equal(ids.includes('ios-release-qa'), platform === 'ios');
+    assert.equal(ids.includes('ios-host'), platform === 'ios');
+    assert.ok(ids.includes('default'));
+  }
+});
+
+test('A PR cannot be narrowed at the command line', () => {
+  for (const flag of ['--profile', '--gate', '--apps', '--platforms']) {
+    const result = spawnSync(process.execPath, ['scripts/verify-pr.mjs', flag, 'web'], {
+      cwd: gitRoot,
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /不接受范围参数/u);
+  }
 });

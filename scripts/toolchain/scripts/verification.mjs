@@ -4,7 +4,6 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { preparedVerificationArguments } from './verification-preparation.mjs';
 import { sourceDependencyNames, publishedReferences } from './dependency-references.mjs';
 
 const gitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -84,17 +83,6 @@ export function appVerificationCommands(
     if (!(pkg.scripts?.verify ?? pkg.hasVerify))
       throw new Error(`${pkg.name} 缺少所属 verify 验收入口`);
   }
-  const prepared =
-    !dependenciesPrepared &&
-    verifyDependencies &&
-    preparedVerificationArguments(
-      [...appPackages, ...changedPackages].map((pkg) => pkg.name),
-      packages,
-    );
-  if (prepared)
-    return [
-      step('workspace-verify', 'pnpm', ['--dir', productPaths(product, gitRoot).code, ...prepared]),
-    ];
   for (const app of [...appPackages, ...changedPackages]) {
     for (const name of dependencyClosure(app, packages)) {
       if (name !== app.name && packages.some((p) => p.name === name)) dependencies.add(name);
@@ -115,32 +103,18 @@ export function appVerificationCommands(
     );
   }
   const verifiedPackages = verifyDependencies ? [...dependencies] : productPackages;
-  const checksOnly = new Set(
-    dependenciesPrepared
-      ? packages.filter((pkg) => pkg.scripts?.['verify:checks']).map((pkg) => pkg.name)
-      : [],
-  );
-  const publicVerify = verifiedPackages.filter((name) => !checksOnly.has(name));
-  for (const [script, names] of [
-    ['verify:checks', verifiedPackages.filter((name) => checksOnly.has(name))],
-    ['verify', publicVerify],
-  ]) {
-    if (!names.length) continue;
-    const filters = names.sort().flatMap((name) => ['--filter', name]);
+  if (verifiedPackages.length) {
+    const filters = [...verifiedPackages].sort().flatMap((name) => ['--filter', name]);
     commands.push(
-      step(
-        script === 'verify:checks' && publicVerify.length ? 'app-deps-checks' : 'app-deps',
-        'pnpm',
-        [
-          '--dir',
-          productPaths(product, gitRoot).code,
-          ...filters,
-          '--sort',
-          '--if-present',
-          'run',
-          script,
-        ],
-      ),
+      step('app-deps', 'pnpm', [
+        '--dir',
+        productPaths(product, gitRoot).code,
+        ...filters,
+        '--sort',
+        '--if-present',
+        'run',
+        'verify',
+      ]),
     );
   }
   for (const app of appPackages) {
@@ -150,142 +124,6 @@ export function appVerificationCommands(
     commands.push(step(`${id}:verify`, 'pnpm', ['--dir', app.directory, 'run', 'verify']));
   }
   return commands;
-}
-
-function standardVerificationPlan(
-  product,
-  {
-    apps = null,
-    packages = [],
-    productPackages = [],
-    profile = 'default',
-    gate = null,
-    platforms = null,
-  } = {},
-) {
-  if (gate || profile !== 'default' || platforms !== null)
-    throw new Error(`${product} 不支持该验收选择`);
-  return apps !== null
-    ? appVerificationCommands(product, apps, packages, productPackages)
-    : [
-        verificationStep(
-          product,
-          null,
-          'pnpm',
-          ['--dir', productPaths(product, gitRoot).code, 'run', 'verify:checks'],
-          { script: 'verify' },
-        ),
-      ];
-}
-
-export function productVerificationDefinition(product) {
-  if (!/^[a-z][a-z0-9-]*$/u.test(product)) throw new Error('产品身份无效');
-  const manifestPath = path.join(gitRoot, productPaths(product, gitRoot).code, 'package.json');
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  if (
-    manifest.scripts?.verify !== `node ${manifest.dfVerificationEntry} ${product}` ||
-    (!manifest.dfVerification && !manifest.scripts?.['verify:checks'])
-  ) {
-    throw new Error(`${product} 缺少统一 verify 或内部验收实现`);
-  }
-  if (!manifest.dfVerification)
-    return { plan: (options) => standardVerificationPlan(product, options) };
-  if (manifest.dfVerificationEntry) {
-    const workspace = fs.realpathSync.native(path.dirname(manifestPath));
-    const entry = manifest.dfVerificationEntry;
-    if (
-      typeof entry !== 'string' ||
-      !/^[a-zA-Z0-9_./-]+\.mjs$/u.test(entry) ||
-      path.isAbsolute(entry) ||
-      entry.split('/').includes('..') ||
-      !fs.existsSync(path.join(workspace, entry)) ||
-      !fs.realpathSync.native(path.join(workspace, entry)).startsWith(workspace + path.sep)
-    ) {
-      throw new Error('产品验收入口必须在产品 workspace 内');
-    }
-  }
-  const entry = manifest.dfVerification;
-  if (entry !== './scripts/verification/verify.mjs')
-    throw new Error(`${product} 验收定义必须位于产品 scripts/verification/verify.mjs`);
-  const definition = require(path.resolve(path.dirname(manifestPath), entry));
-  if (typeof definition.plan !== 'function') throw new Error(`${product} 未导出验收计划`);
-  return definition;
-}
-
-export function productVerificationPlan(product, options = {}) {
-  const result = productVerificationDefinition(product).plan(options);
-  if (
-    !Array.isArray(result) ||
-    (!result.length && (!Array.isArray(options.apps) || options.apps.length))
-  ) {
-    throw new Error(`${product} 验收计划为空或无效`);
-  }
-  for (const step of result) {
-    if (
-      step.product !== product ||
-      !step.rawCommand?.command ||
-      !Array.isArray(step.rawCommand.args)
-    ) {
-      throw new Error(`${product} 验收步骤归属或命令无效`);
-    }
-  }
-  const manifest = JSON.parse(
-    fs.readFileSync(
-      path.join(gitRoot, productPaths(product, gitRoot).code, 'package.json'),
-      'utf8',
-    ),
-  );
-  const selectedApps = options.apps;
-  const includeRepositoryTests =
-    (!options.gate || options.gate === 'default') &&
-    !['native', 'release'].includes(options.profile) &&
-    !(options.purpose === 'pr' && Array.isArray(selectedApps)) &&
-    (!Array.isArray(selectedApps) ||
-      selectedApps.some((app) => app !== 'attestation') ||
-      options.productPackages?.length);
-  if (includeRepositoryTests && manifest.scripts?.['verify:repository']) {
-    return [
-      ...result,
-      verificationStep(product, 'repository-tests', 'pnpm', [
-        '--dir',
-        productPaths(product, gitRoot).code,
-        'run',
-        'verify:repository',
-      ]),
-    ];
-  }
-  return result;
-}
-
-export function parseVerificationArguments(argv) {
-  const args = argv[0] === '--' ? argv.slice(1) : [...argv];
-  const options = { apps: null, profile: 'default', gate: null };
-  const seen = new Set();
-  const names = new Map([
-    ['--apps', 'apps'],
-    ['--profile', 'profile'],
-    ['--gate', 'gate'],
-    ['--platforms', 'platforms'],
-  ]);
-  for (let i = 0; i < args.length; i += 2) {
-    const key = names.get(args[i]);
-    const value = args[i + 1];
-    if (!key || seen.has(key) || !value || value.startsWith('-'))
-      throw new Error('verify 仅接受 --apps、--profile、--gate 或 --platforms 的明确取值');
-    seen.add(key);
-    options[key] = key === 'apps' ? [...new Set(value.split(','))] : value;
-    if (
-      (key === 'apps' ? options.apps : key === 'platforms' ? value.split(',') : [value]).some(
-        (v) => !/^[a-z][a-z0-9-]*$/u.test(v),
-      )
-    )
-      throw new Error('验收范围无效');
-  }
-  if (options.gate && (options.apps || options.profile !== 'default'))
-    throw new Error('--gate 不与 --apps 或 --profile 组合');
-  if (options.platforms !== undefined && options.profile !== 'release')
-    throw new Error('--platforms 仅用于 --profile release');
-  return options;
 }
 
 export function executeVerificationStep(step) {
@@ -387,23 +225,4 @@ export function assertToolchain() {
   ) {
     throw new Error('Node / pnpm 必须与仓库声明一致；先准备统一工具链与 workspace 依赖');
   }
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  // The product definition will be imported from this module. First, complete the evaluation of the entry module, then synchronize the loading of the product definition to avoid a require/import loop in the CLI.
-  setImmediate(() => {
-    try {
-      const [product, ...argv] = process.argv.slice(2);
-      const options = parseVerificationArguments(argv);
-      assertToolchain();
-      options.packages = workspacePackages();
-      const definition = productVerificationDefinition(product);
-      const plan = productVerificationPlan(product, options);
-      if (definition.run) definition.run(plan, options);
-      else runVerificationPlan(plan);
-    } catch (error) {
-      process.stderr.write(`[verify] ${error.message}\n`);
-      process.exitCode = 1;
-    }
-  });
 }

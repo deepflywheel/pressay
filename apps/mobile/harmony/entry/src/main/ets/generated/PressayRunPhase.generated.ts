@@ -44,7 +44,7 @@ export const SPEECH_FALLBACK = {
   "maxPendingChunks": 2,
   "chunkMs": 3000,
   "baseDelayMs": 1000,
-  "waitNoticeMs": 2000,
+  "waitNoticeMs": 3000,
   "automaticAsrMs": 15000,
   "reviewNoticeMs": 5000,
   "fileGrantTimeoutMs": 10000,

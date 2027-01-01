@@ -1,3 +1,4 @@
+import { prChecks } from '../../scripts/verification/verify.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
@@ -7,10 +8,7 @@ import {
   pressayPreflightPathSelected,
   pressayPreflightStages,
 } from '../../scripts/verification/preflight/run.mjs';
-import {
-  productVerificationPlan,
-  workspacePackages,
-} from '../../scripts/toolchain/scripts/verification.mjs';
+import { workspacePackages } from '../../scripts/toolchain/scripts/verification.mjs';
 
 const code = '';
 const packages = workspacePackages();
@@ -267,14 +265,11 @@ test('共享包覆盖自身、直接和传递消费者，也查看基线图', ()
   assert.ok(
     steps.find((step) => step.gateId === 'app-deps').rawCommand.args.includes('@pressay/orphan'),
   );
-  assert.equal(
-    steps.find((step) => step.gateId === 'app-deps').rawCommand.args.at(-1),
-    'verify:checks',
-  );
+  assert.equal(steps.find((step) => step.gateId === 'app-deps').rawCommand.args.at(-1), 'verify');
   assert.ok(
     steps.find((step) => step.gateId === 'preflight').rawCommand.args.includes('@pressay/orphan'),
   );
-  const development = productVerificationPlan('pressay', {
+  const development = prChecks({
     apps: [],
     packages: after,
     productPackages: [orphan.name],
@@ -283,7 +278,7 @@ test('共享包覆盖自身、直接和传递消费者，也查看基线图', ()
   assert.ok(pressayPreflightStages({ apps: [] }).includes('test-collection'));
   assert.throws(
     () =>
-      productVerificationPlan('pressay', {
+      prChecks({
         apps: [],
         packages: [],
         productPackages: [orphan.name],
@@ -326,10 +321,16 @@ test('公共输入与人工确认同时变更时保留全部验证和专项包�
   }
   assert.equal(
     scoped.find((step) => step.gateId === 'attestation').rawCommand.args.at(-1),
-    'verify:attestation:prepared',
+    'test:bundle-scope',
   );
-  assert.ok(!ids(scoped).includes('test:release'), '专项已执行发布回归');
-  assert.deepEqual(ids(plan(manual)), ['install', 'format:check', 'app-deps-build', 'attestation']);
+  assert.equal(ids(scoped).filter((id) => id === 'test:release').length, 1);
+  assert.deepEqual(ids(plan(manual)), [
+    'install',
+    'format:check',
+    'app-deps-build',
+    'test:release',
+    'attestation',
+  ]);
   const full = plan(global, manual);
   assert.deepEqual(ids(full).slice(0, 5), [
     'install',
@@ -344,7 +345,7 @@ test('公共输入与人工确认同时变更时保留全部验证和专项包�
   });
   assert.deepEqual(
     full.filter((step) => step.gateId === 'attestation').map((step) => step.rawCommand.args.at(-1)),
-    ['verify:attestation:bundles'],
+    ['test:bundle-scope'],
   );
 });
 
@@ -456,8 +457,8 @@ test('产品测试与发布编排运行完整所属套件，真实客户端变�
   assert.ok(scope('scripts/distribution/transaction/unknown.mjs').full);
 });
 
-test('Full 与全量 PR 都保留六应用、全部宿主、仓库测试和 HarmonyOS，构建只准备一次', () => {
-  const full = productVerificationPlan('pressay', { profile: 'full', packages });
+test('Global and unknown inputs cover every host and prepare dependencies once', () => {
+  const full = plan('unknown-file');
   const pr = plan('pnpm-lock.yaml');
   for (const steps of [full, pr]) {
     const gates = ids(steps);
@@ -504,7 +505,7 @@ test('Windows 通道、部署编排和证明规则分别执行宿主、完整发
   assert.ok(ids(attestation).includes('ios-host'));
   assert.equal(
     attestation.find((step) => step.gateId === 'attestation').rawCommand.args.at(-1),
-    'verify:attestation:prepared',
+    'test:bundle-scope',
   );
 });
 
@@ -520,4 +521,96 @@ test('局部格式检查使用整段 PR 基线，锁文件和全局格式配置�
     assert.ok(ids(full).includes('default'));
     assert.ok(!full.some((step) => step.rawCommand.args.includes('--base')));
   }
+});
+
+test('Copy changes keep their checks and cannot narrow mixed native or unknown changes', () => {
+  const listing = 'apps/mobile/store/play-store/zh-CN.json';
+  const copy = 'apps/mobile/src/ui/generated-localizations.json';
+  for (const file of [listing, copy]) {
+    const gates = ids(plan(file));
+    for (const name of [
+      'mobile:locales:check',
+      'mobile:lint',
+      'mobile:typecheck',
+      'mobile:test:coverage',
+      'test:release',
+    ])
+      assert.ok(gates.includes(name));
+    assert.equal(gates.includes('mobile:test:bundle-scope'), file === copy);
+    assert.ok(!gates.includes('mobile:verify'));
+    assert.deepEqual(scope(file).platforms, []);
+    assert.equal(gates.includes('harmony'), file === copy);
+    assert.ok(!gates.includes('ios-host'));
+    assert.ok(ids(plan(file, 'apps/mobile/ios/Keyboard.swift')).includes('ios-host'));
+    assert.ok(ids(plan(file, 'apps/mobile/src/native/module.ts')).includes('harmony'));
+    assert.ok(scope(file, 'pnpm-lock.yaml').full);
+  }
+  assert.deepEqual(scope('apps/mobile/store/app-store/config.json').platforms, ['android', 'ios']);
+  assert.deepEqual(ids(plan('.github/workflows/notify-slack-on-pr-merge.yml')), [
+    'install',
+    'format:check',
+    'repository-tests',
+  ]);
+  assert.ok(scope('.github/workflows/pr-checks.yml').full);
+});
+
+test('Presentation-only E2E plans keep core flows and mixed changes select the entire suite', () => {
+  const help = 'apps/desktop/src/renderer/hub/settings/help-pane.tsx';
+  const homepage = 'apps/web/src/styles/home.css';
+  const args = (steps, id) => steps.find((step) => step.gateId === id).rawCommand.args;
+  assert.ok(args(plan(help), 'e2e').includes('--hub'));
+  assert.ok(!ids(plan(help)).includes('windows-helper'));
+  const mixed = plan(help, 'apps/desktop/src/main/ipc/register.ts');
+  assert.ok(ids(mixed).includes('windows-helper') && ids(mixed).includes('macos-host'));
+  assert.ok(!args(mixed, 'e2e').includes('--hub'));
+  const web = args(plan(homepage), 'web-e2e').at(-1);
+  for (const group of ['auth', 'billing', 'download', 'home', 'locale'])
+    assert.ok(new RegExp(web, 'u').test('browser/' + group + '/a.spec.ts'));
+  assert.equal(args(plan(homepage, 'apps/web/src/shared.ts'), 'web-e2e').at(-1), 'test:e2e');
+  const billing = args(plan('apps/web/src/react/billing.tsx'), 'web-e2e').at(-1);
+  assert.match('browser/billing/pricing.spec.ts', new RegExp(billing, 'u'));
+  assert.doesNotMatch('browser/home/home-spacing.spec.ts', new RegExp(billing, 'u'));
+  const full = plan(homepage, help, 'pnpm-lock.yaml');
+  assert.equal(args(full, 'web-e2e').at(-1), 'test:e2e');
+  assert.ok(!args(full, 'e2e').includes('--hub'));
+});
+
+test('Desktop version-only scope requires a content comparison', async () => {
+  const { desktopVersionOnly } = await import('../../scripts/verification/pr/scope.mjs');
+  const before = { version: '1.0.0', scripts: { verify: 'verify' } },
+    after = { ...before, version: '1.0.1' };
+  assert.ok(desktopVersionOnly(before, after));
+  assert.ok(!desktopVersionOnly(before, { ...after, scripts: {} }));
+  assert.ok(!desktopVersionOnly(before, before));
+  assert.deepEqual(scope('apps/desktop/package.json').platforms, ['macos', 'windows']);
+});
+
+test('Unscoped PRs never adopt scoped shortcuts', () => {
+  const steps = plan('unknown-file');
+  assert.deepEqual(ids(steps), [
+    'install',
+    'prepare-android',
+    'prepare-macos',
+    'app-deps-build',
+    'preflight',
+    'default',
+    'web-e2e',
+    'ios-host',
+    'macos-host',
+    'windows-helper',
+    'e2e',
+    'repository-tests',
+    'harmony',
+  ]);
+  assert.ok(
+    !steps.find((step) => step.gateId === 'default').environment.DF_PRESSAY_PR_MOBILE_PLATFORMS,
+  );
+  const args = steps.flatMap((step) => step.rawCommand.args);
+  assert.ok(!args.includes('--hub') && !args.includes('--copy-only'));
+  assert.deepEqual(steps.find((step) => step.gateId === 'web-e2e').rawCommand.args, [
+    '--dir',
+    'apps/web',
+    'run',
+    'test:e2e',
+  ]);
 });

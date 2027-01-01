@@ -756,7 +756,7 @@ describe('完整录音的Main生命周期', () => {
       return '';
     });
     const recovered = voiceRunController.recoverFile(controller.state.runId!);
-    vi.advanceTimersByTime(1999);
+    vi.advanceTimersByTime(2999);
     expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     await recovered;
@@ -1190,7 +1190,7 @@ describe('失败识别尝试的生产诊断', () => {
     expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
   });
 
-  it('文件取票不提示，满两秒只提示当前任务，忽略终态和旧任务的迟到回报', async () => {
+  it('shows the notice once after three seconds and ignores stale file events', async () => {
     vi.spyOn(performance, 'now').mockReturnValue(5000);
     controller.state = activeState({ phase: 'sustained' });
     voiceRunController.stop();
@@ -1202,7 +1202,7 @@ describe('失败识别尝试的生产诊断', () => {
     report('request');
     await pending;
     expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(3000);
     expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledExactlyOnceWith(false);
     controller.state = activeState({ phase: 'failed' });
     report('grant');

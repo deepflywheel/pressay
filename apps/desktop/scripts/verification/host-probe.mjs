@@ -8,7 +8,7 @@ assertPressayDesktopExecution(
 /**
  * Straight-written real host probe (Electron target successfully injected).
  *
- * Run the entire real link in the isolated host (the same client as `pnpm run verify --gate macos-host`):
+ * Run the entire real link in the isolated host (the same client as `pnpm run verify`):
  * Launch a bare Electron window as the injection target – similar to Codex/Claude:
  *    Chromium input field that does not expose focus details to AX;
  * 2. Pressay: Real helper for starting the e2e shell with `PRESSAY_HOST_EXCLUSIVE=1`: Key monitoring

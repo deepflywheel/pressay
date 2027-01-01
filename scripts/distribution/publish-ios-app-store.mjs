@@ -1,3 +1,5 @@
+import { releasePlan } from '../verification/verify.mjs';
+import { executeVerificationStep, assertToolchain } from '../toolchain/scripts/verification.mjs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { checkIosAttestation } from './ios-attestation.mjs';
@@ -26,11 +28,13 @@ function run(script, args = [], capture = false) {
 // When the known conditions are not met or there are deficiencies, stop testing, building, and any external changes.
 run('ios-review/index.mjs', ['submit']);
 // Run the release-specific gate before formal submission; internal TestFlight does not use this entry.
-run(path.resolve(appRoot, '../../scripts/toolchain/scripts/verification.mjs'), [
-  'pressay',
-  '--gate',
-  'ios-ticket-lifecycle',
-]);
+assertToolchain();
+const iosSteps = releasePlan(['ios']);
+for (const id of ['environment', 'preflight', 'ios-ticket-lifecycle']) {
+  const result = executeVerificationStep(iosSteps.find((step) => step.gateId === id));
+  if (result.status !== 'passed' || result.exitCode !== 0)
+    throw Error('Required iOS check failed: ' + id);
+}
 run('verify-ios-physical-device.mjs');
 // Check before changing store metadata. Direct submission repeats the check at the final gate.
 checkIosAttestation();

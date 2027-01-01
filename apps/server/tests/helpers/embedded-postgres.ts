@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -52,13 +52,8 @@ async function freePort(): Promise<number> {
   });
 }
 
-/** Launch Postgres with an independent data directory, perform migration, return to the connection pool, and shut down functions. */
-export async function startEmbeddedPostgres(
-  options: { migrate?: boolean | 'preContraction' } = {},
-): Promise<EmbeddedPostgresDatabase> {
-  const port = await freePort();
-  const databaseDir = mkdtempSync(join(tmpdir(), 'pressay-embedded-pg-'));
-  const postgres = new EmbeddedPostgres({
+export function createCluster(databaseDir: string, port: number) {
+  return new EmbeddedPostgres({
     databaseDir,
     user: 'postgres',
     password: 'postgres',
@@ -71,11 +66,24 @@ export async function startEmbeddedPostgres(
     onLog: () => {},
     onError: () => {},
   });
-
+}
+/** Launch Postgres with an independent data directory, perform migration, return to the connection pool, and shut down functions. */
+export async function startEmbeddedPostgres(
+  options: { migrate?: boolean | 'preContraction' } = {},
+): Promise<EmbeddedPostgresDatabase> {
+  const port = await freePort();
+  const databaseDir = mkdtempSync(join(tmpdir(), 'pressay-embedded-pg-'));
+  const postgres = createCluster(databaseDir, port);
   let started = false;
   let tracked: ReturnType<typeof trackPoolConnections> | undefined;
   try {
-    await postgres.initialise();
+    // CLI probes and focused tests still initialize directly. A coverage run
+    // clones only an unstarted, empty cluster, never migrated or user data.
+    const template = process.env['VITEST']
+      ? (await import('vitest')).inject('pressayBlankCluster')
+      : undefined;
+    if (template) cpSync(template, databaseDir, { recursive: true });
+    else await postgres.initialise();
     await postgres.start();
     started = true;
     tracked = trackPoolConnections(

@@ -317,7 +317,7 @@ describe('HarmonyOS keyboard delivery', () => {
     expect(copy).not.toHaveBeenCalled();
   });
   it('宿主返回写入失败前同账号重登，不再复制旧会话的口述', async () => {
-    const { auth, insertText, done } = await prepared();
+    const { auth, insertText, done } = await prepared({ keyboardVisible: true });
     done();
     auth.accessToken = 'second';
     await Promise.resolve();
@@ -325,7 +325,7 @@ describe('HarmonyOS keyboard delivery', () => {
     expect(copy).not.toHaveBeenCalled();
   });
   it('未换号重挂后宿主拒绝插入时仍复制原文', async () => {
-    const { controller, session, insertText, done } = await prepared();
+    const { controller, session, insertText, done } = await prepared({ keyboardVisible: true });
     controller.detachedSession = session;
     controller.reattachRun();
     done();
@@ -464,7 +464,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       vi.advanceTimersByTime(1300);
       session.callbacks.onPhase('idle', true);
       done();
-      vi.advanceTimersByTime(699);
+      vi.advanceTimersByTime(1699);
       expect(controller.notice).toBeNull();
       vi.advanceTimersByTime(1);
       expect(controller.notice?.text).toBe('backupSlow');
@@ -490,13 +490,13 @@ describe('HarmonyOS manual clipboard fallback', () => {
     try {
       session.usedQuotaBackup = true;
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(3000);
       expect(controller.notice?.text).toBe('backupTitle\nbackupSlow');
       session.callbacks.onPhase('idle', true);
       expect(controller.notice?.kind).toBe('file-asr');
       controller.clearNotice();
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(3000);
       expect(controller.notice).toBeNull();
       controller.endDeliveryWait(session);
       session.running = false;
@@ -504,7 +504,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       expect(controller.session).not.toBe(session);
       controller.session.callbacks.onStopped();
       controller.endDeliveryWait(session);
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(3000);
       expect(controller.notice?.text).toBe('backupSlow');
     } finally {
       controller.clearAllNotices();
@@ -530,7 +530,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       session.running = false;
       controller.prepareRun(false);
       controller.session.callbacks.onStopped();
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(3000);
       const id = controller.notice.id;
       finish();
       await vi.advanceTimersByTimeAsync(0);
@@ -547,7 +547,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
     vi.useFakeTimers();
     try {
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(1999);
+      vi.advanceTimersByTime(2999);
       session.callbacks.onRetry(false);
       expect(controller.notice?.text).toBe('asrPending');
       vi.advanceTimersByTime(5000);
@@ -565,7 +565,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       for (const terminal of ['delivered', 'cancelled', 'hidden']) {
         const { controller, session, done } = await visible();
         session.callbacks.onStopped();
-        vi.advanceTimersByTime(1999);
+        vi.advanceTimersByTime(2999);
         if (terminal === 'hidden') controller.clearAllNotices();
         else if (terminal === 'cancelled') session.callbacks.onPhase('idle');
         else {
@@ -756,4 +756,111 @@ it('leaving the host cancels speech unless a purchase or capture transfer owns t
   controller.detachOrCancelRun();
   expect(session.cancel).toHaveBeenCalledOnce();
   expect(controller.detachedSession).not.toBe(session);
+});
+
+describe('HarmonyOS input session isolation', () => {
+  async function fixture() {
+    copy.mockClear();
+    const state = await prepared({ keyboardVisible: true });
+    const { controller } = state;
+    const { DictationUndo } = await import('../../harmony/entry/src/main/ets/ime/DictationUndo');
+    Object.assign(controller, {
+      dictationUndo: new DictationUndo(),
+      stopCoachPolling: vi.fn(),
+      resetPress: vi.fn(),
+      compactHistoryOnce: vi.fn(),
+      clearAllNotices: vi.fn(),
+      refreshCoach: vi.fn(),
+      reflectVersionPolicy: vi.fn(),
+      warmForKeyboard: vi.fn(),
+      scheduleObservation: vi.fn(),
+      announceRunInserted: vi.fn(),
+      showCopyReceipt: vi.fn(),
+      reportRunTerminal: vi.fn(),
+    });
+    const next = {
+      getEditorAttributeSync: () => ({ inputPattern: 1, bundleName: 'external', enterKeyType: 1 }),
+      insertText: vi.fn(async () => true),
+      getForwardSync: () => 'prefix private',
+      deleteForwardSync: vi.fn(),
+    };
+    const switchField = () => controller.onInputStart({}, next);
+    return { ...state, next, switchField };
+  }
+
+  it('cancels the old run even when the next input starts without inputStop', async () => {
+    const { controller, session, done, next, switchField } = await fixture();
+    switchField();
+    done();
+    expect(next.insertText).not.toHaveBeenCalled();
+    expect(copy).not.toHaveBeenCalled();
+    expect(session.cancel).toHaveBeenCalledOnce();
+    expect(controller.reportRunTerminal).toHaveBeenCalledWith(expect.anything(), 'run_cancelled');
+  });
+
+  it('keeps a capture handover detached when another field opens', async () => {
+    const { controller, session, next, switchField, done } = await fixture();
+    session.transferringCapture = true;
+    controller.handleInputStop();
+    switchField();
+    expect(session.cancel).not.toHaveBeenCalled();
+    expect(controller.detachedSession).toBe(session);
+    controller.clearDetachedStop();
+    done();
+    await Promise.resolve();
+    expect(next.insertText).not.toHaveBeenCalled();
+    expect(controller.reportDelivery).toHaveBeenCalledOnce();
+  });
+
+  it('discards an in-flight command when inputStart replaces the editor', async () => {
+    const { controller, session, switchField } = await fixture();
+    session.running = false;
+    controller.run = null;
+    controller.rewriting = true;
+    controller.rewriteGeneration = 1;
+    const target = { eventId: 'old' };
+    controller.rewriteTarget = target;
+    const cancel = vi.fn();
+    controller.activeRewrite = { cancel };
+    switchField();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(controller.rewriteGeneration).toBe(2);
+    expect(controller.reportRunTerminal).toHaveBeenCalledWith(target, 'run_cancelled');
+  });
+
+  it.each(['success', 'failure', 'rejection'])(
+    'isolates a late insert %s from an identical suffix in the next field',
+    async (outcome) => {
+      const { controller, session, done, next, insertText, switchField } = await fixture();
+      let settle!: () => void;
+      insertText.mockReturnValueOnce(
+        new Promise<boolean>((resolve, reject) => {
+          settle = () => {
+            if (outcome === 'rejection') reject(new Error('editor gone'));
+            else resolve(outcome === 'success');
+          };
+        }),
+      );
+      session.running = false;
+      done();
+      expect(insertText).toHaveBeenCalledOnce();
+      controller.handleInputStop();
+      switchField();
+      settle();
+      await Promise.resolve();
+      await Promise.resolve();
+      controller.undoDictation();
+      expect(next.deleteForwardSync).not.toHaveBeenCalled();
+      expect(next.insertText).not.toHaveBeenCalled();
+      expect(copy).not.toHaveBeenCalled();
+      expect(controller.scheduleObservation).not.toHaveBeenCalled();
+      expect(controller.announceRunInserted).not.toHaveBeenCalled();
+      expect(controller.showCopyReceipt).not.toHaveBeenCalled();
+      expect(controller.recordHistory).toHaveBeenCalledOnce();
+      expect(controller.reportDelivery).toHaveBeenCalledOnce();
+      expect(controller.reportDelivery.mock.calls[0][1]).toBe(
+        outcome === 'success' ? 'inserted' : 'failed',
+      );
+    },
+  );
 });

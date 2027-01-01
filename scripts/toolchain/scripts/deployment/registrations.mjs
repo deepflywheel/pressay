@@ -29,7 +29,7 @@ export const registrations = {
     runtimeId: 'pressay',
     entry: 'bin/start',
     releaseTransaction: fromGit('scripts/distribution/transaction/run.mjs'),
-    verify: ['pnpm', ['run', 'verify', '--gate', 'default']],
+    verify: ['pnpm', ['run', 'verify:release']],
     // Clear the build output of each package within the closure before building: tsc does not clean up the output, and the modules left from the old branch will be released with the update.
     build: [
       'node',

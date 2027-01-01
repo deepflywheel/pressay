@@ -19,7 +19,7 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // `tests/host/**` Expropriate host-exclusive resources (actual AX, event tap, foreground target).
-    // Cannot coexist with humans on the same machine; executed only through product `verify --gate macos-host` routing.
+    // Cannot coexist with humans on the same machine; executed only through product `verify` routing.
     exclude: [...configDefaults.exclude, 'tests/host/**'],
     environment: 'node',
     // jsdom is missing browser APIs when rendering HeroUI (React Aria) components; in a node environment, this is an empty operation.
