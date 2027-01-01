@@ -68,6 +68,23 @@ test('Development sessions load the server environment and run the worker withou
   }
 });
 
+test('The local runner finds workspace tools without a pnpm-provided PATH', () => {
+  const child = spawnSync(
+    process.execPath,
+    [
+      'scripts/runtime/run-local.mjs',
+      'cross-env DF_TEST_LOCAL_BIN=ok node -p process.env.DF_TEST_LOCAL_BIN',
+    ],
+    {
+      cwd: root,
+      env: { ...process.env, PATH: path.dirname(process.execPath) },
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.stdout.trim(), 'ok');
+});
+
 test('同一组件的覆盖率运行各自清理和写入报告目录', () => {
   const first = pressayCoverage('server', [], {});
   const second = pressayCoverage('server', [], {});
