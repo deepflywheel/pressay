@@ -1,7 +1,7 @@
 {
   "appId": "6793432219",
-  "version": "1.8.4",
-  "build": "70",
+  "version": "1.8.5",
+  "build": "71",
   "testFlightGroup": "DeepFlywheel Internal QA",
   "screenshotDisplayType": "APP_IPHONE_65",
   "baseTerritory": "USA",
