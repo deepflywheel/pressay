@@ -137,11 +137,11 @@ describe('POST /v1/commands', () => {
     await app.close();
   });
 
-  it('[command.rate-limited-per-account] 逐账户 20 次/分钟、同时至多 3 条在途，超出时拒绝且不调用模型', async () => {
+  it('[command.rate-limited-per-account] 逐账户 60 次/分钟、同时至多 3 条在途，超出时拒绝且不调用模型', async () => {
     const app = buildApp();
 
-    // Rate: The same account is allowed to pass 20 times in a row, but the 21st time is rejected.
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    // Rate: The same account is allowed to pass 60 times in a row, but the 61st time is rejected.
+    for (let attempt = 0; attempt < 60; attempt += 1) {
       const allowed = await post(app, { ...validBody, requestId: `rate-${attempt}` });
       expect(allowed.statusCode, `第 ${attempt + 1} 次`).toBe(200);
     }

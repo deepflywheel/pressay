@@ -245,7 +245,7 @@ export function reconnectRetryable(outcome: GrantOutcome): boolean {
     case 'invalid':
       return true;
     case 'http':
-      return ticketAction(outcome.status, outcome.code) === 'retry_later';
+      return outcome.status !== 429 && ticketAction(outcome.status, outcome.code) === 'retry_later';
     default:
       return false;
   }

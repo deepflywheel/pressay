@@ -1585,6 +1585,8 @@ class VoiceRunController {
     const channel = await this.openChannelUrl(undefined, this.continuationRequestId());
     if (!live()) return { ticket: null, retryable: false };
     if (!channel.ok) {
+      if (channel.status === 429 && channel.action === 'retry_later')
+        return { ticket: null, retryable: false, recoverLocally: true };
       const retryable = channel.retryable === true;
       logger.log(
         'voice',

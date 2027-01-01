@@ -1908,8 +1908,10 @@ class PressayVoiceClient(
           if (recoverRejectedContinuation(rejection)) return@thread
           val action = rejection?.action
           // Authentication, quota, and non-retry errors are not continued; immediate failure handling is performed according to the corresponding failure mode.
-          if (action == null || PressaySpeechContinuityPolicy.retryable(action)) {
+          if (action == null || PressaySpeechContinuityPolicy.retryable(action, rejection.httpStatus)) {
             reconnectAttemptFailed()
+          } else if (rejection.httpStatus == 429 && action == PressayClientAction.RETRY_LATER) {
+            giveUpReconnect()
           } else {
             fail(
               nativeStrings.forAction(action),

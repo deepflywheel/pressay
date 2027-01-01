@@ -27,7 +27,8 @@ object PressaySpeechContinuityPolicy {
     action == PressayClientAction.GIVE_UP && canRecoverFile
 
   /** Ticket exchange failure retries only in case of transmission failures (no action) and retry_later; authentication, quota, and other service-related failures are handled immediately. */
-  fun retryable(action: PressayClientAction?): Boolean = action == null || action == PressayClientAction.RETRY_LATER
+  fun retryable(action: PressayClientAction?, status: Int? = null): Boolean =
+    status != 429 && (action == null || action == PressayClientAction.RETRY_LATER)
 }
 
 /**

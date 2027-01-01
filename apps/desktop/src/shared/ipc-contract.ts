@@ -389,6 +389,7 @@ export type VoiceFileTicket = Omit<VoiceChannelTicket, 'speechProvider'> & {
  */
 export type VoiceChannelReconnect =
   | { readonly ticket: VoiceChannelTicket }
+  | { readonly ticket: null; readonly retryable: false; readonly recoverLocally: true }
   | { readonly ticket: null; readonly retryable: boolean };
 
 export type SpeechHostEvent =

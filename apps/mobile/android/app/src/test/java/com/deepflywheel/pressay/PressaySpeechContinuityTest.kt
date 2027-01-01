@@ -108,6 +108,7 @@ class PressaySpeechContinuityTest {
   }
 
   @Test fun 仅传输失败和retry_later保持重连() {
+    assertFalse(PressaySpeechContinuityPolicy.retryable(PressayClientAction.RETRY_LATER, 429))
     assertTrue(PressaySpeechContinuityPolicy.retryable(null))
     assertTrue(PressaySpeechContinuityPolicy.retryable(PressayClientAction.RETRY_LATER))
     assertFalse(PressaySpeechContinuityPolicy.retryable(PressayClientAction.REAUTH))

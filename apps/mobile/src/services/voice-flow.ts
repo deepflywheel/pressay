@@ -1378,6 +1378,14 @@ export class VoiceRun {
       if (stale()) return;
       const failure = normalizeServiceFailure(error);
       if (
+        failure instanceof ApiError &&
+        failure.status === 429 &&
+        failure.action === 'retry_later'
+      ) {
+        this.giveUpReconnect();
+        return;
+      }
+      if (
         failure instanceof NetworkUnavailableError ||
         (failure instanceof ApiError && failure.action === 'retry_later')
       )
