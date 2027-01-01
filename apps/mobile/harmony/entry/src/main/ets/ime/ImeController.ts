@@ -3176,9 +3176,11 @@ export class ImeController implements KeyboardActions {
         this.rewriting = false;
         if (this.rewriteTarget === target) this.rewriteTarget = null;
         this.endDeliveryWait(run.session);
-        if (!(error instanceof RewriteError))
-          hilog.warn(0x5052, 'PressayIme', 'rewrite failed: %{public}s', String(error));
-        this.reportRunTerminal(target, 'run_failed', 'command_failed');
+        this.reportRunTerminal(
+          target,
+          'run_failed',
+          error instanceof RewriteError ? error.reason : 'command_failed',
+        );
         this.showNotice(
           this.tr(error instanceof RewriteError ? error.key : 'keptOriginal'),
           'error',

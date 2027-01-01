@@ -586,6 +586,27 @@ describe('离线提示的相位', () => {
 });
 
 describe('文字恢复诊断', () => {
+  it('reports a terminal refinement deadline without reclassifying recovered runs', async () => {
+    controller.state = activeState({ phase: 'refining' });
+    voiceRunController.reportRuntime('run-current', {
+      event: 'recovery_decision',
+      stage: 'refine',
+      reason: 'refine_timeout',
+      action: 'fail',
+      elapsedMs: 20_000,
+      afterStop: true,
+      stableChars: 0,
+      capturedFrames: 300,
+      acceptedFrames: 300,
+    });
+    voiceRunController.reportFailure('run-current', 'private', true, 'upstream_unavailable');
+    await flushPromises();
+    expect(apiClient.recordClientEvent).toHaveBeenCalledWith(
+      'access-token',
+      expect.objectContaining({ name: 'run_failed', reason: 'timeout' }),
+    );
+  });
+
   it('恢复决策保留阶段、原因、供应商与计量，字段全部通过 canonical 脱敏', () => {
     voiceRunController.reportRuntime('run-current', {
       event: 'recovery_decision',

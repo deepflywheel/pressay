@@ -34,7 +34,9 @@ internal object PressayWirePayloads {
       startKeyPressedAt?.let { put("startKeyPressedAt", it) }
       // Product Mode: The translation of "mode" remains in dictation, and only it can state that this is a translation.
       if (productMode != null) put("productMode", productMode)
-      if (reason != null) put("reason", reason)
+      if (name == "run_failed" || name == "run_editable_failed" || name == "run_non_editable_failed") {
+        put("reason", PressayRunFailure.entries.firstOrNull { it.wireValue == reason }?.wireValue ?: PressayRunFailure.UNKNOWN.wireValue)
+      }
       if (dictationObservation != null) put("dictationObservation", dictationObservation)
       // Realtime/file ASR diagnostics of this run (all seven contract fields, null when unknown).
       asrDiagnostics?.putInto(this)

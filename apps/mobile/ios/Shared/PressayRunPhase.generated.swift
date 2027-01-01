@@ -70,3 +70,24 @@ public enum PressayRecordingLimits {
   public static let maxDecodedSamples: Int = 25920000
   public static let maxAudioBytes: Int = 17280044
 }
+
+let pressayRunFailureReasons: Set<String> = [
+  "microphone_unavailable",
+  "microphone_permission_denied",
+  "notification_permission_denied",
+  "capture_failed",
+  "audio_encoding_failed",
+  "network_unavailable",
+  "service_unavailable",
+  "quota_exhausted",
+  "authentication_failed",
+  "command_failed",
+  "refinement_failed",
+  "timeout",
+  "delivery_in_flight",
+  "clipboard_write_failed",
+  "history_write_failed",
+  "gesture_rejected",
+  "input_blocked",
+  "unknown",
+]

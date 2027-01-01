@@ -86,6 +86,9 @@ import {
 } from './voice-flow';
 import {
   AudioEncodingError,
+  keyboardFailureReason,
+  normalizeServiceFailure,
+  VoiceTimeoutError,
   MicrophoneBusyError,
   NetworkUnavailableError,
   VoiceRunCancelledError,
@@ -2857,4 +2860,34 @@ it('offers retry before the deadline when realtime fails at finish and the file 
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe('keyboard terminal failure reporting', () => {
+  it('preserves structured reasons, including through connection normalization', () => {
+    for (const [error, expected] of [
+      [new ApiError('private', 401, 'unauthorized'), 'authentication_failed'],
+      [new ApiError('private', 429, 'quota_exhausted'), 'quota_exhausted'],
+      [new ApiError('private', 503, 'upstream_unavailable'), 'service_unavailable'],
+      [new ApiError('private', 504, 'upstream_unavailable'), 'timeout'],
+      [new AudioEncodingError(), 'audio_encoding_failed'],
+      [new MicrophoneBusyError(), 'microphone_unavailable'],
+      [new NoResponseError('private'), 'network_unavailable'],
+      [new NoResponseError('private', true), 'timeout'],
+      [new VoiceTimeoutError(), 'timeout'],
+    ] as const) {
+      expect(keyboardFailureReason(error, true)).toBe(expected);
+      expect(keyboardFailureReason(normalizeServiceFailure(error), false)).toBe(expected);
+    }
+  });
+
+  it('only attributes unclassified failures to a command during rewriting', () => {
+    expect(keyboardFailureReason({ code: 'audio_drain_timeout' }, false)).toBe('timeout');
+    expect(keyboardFailureReason({ code: 'audio_start_failed' }, false)).toBe('capture_failed');
+    const error = new Error('private timeout text');
+    expect(keyboardFailureReason(error, false)).toBe('unknown');
+    expect(keyboardFailureReason(error, true)).toBe('command_failed');
+    expect(
+      keyboardFailureReason(new ApiError('private', 400, 'command_instruction_unclear'), true),
+    ).toBe('command_failed');
+  });
 });

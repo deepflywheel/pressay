@@ -4,6 +4,7 @@
  */
 import { COMMAND_LIMITS } from '../generated/PressayRunPhase.generated';
 import { clientActionForCode, type ClientAction } from '../generated/PressayClientAction.generated';
+import type { RunFailureReason } from './RunEvents';
 import { transportFailureKind } from './VoiceRunPolicy';
 
 export type CommandDelivery = 'replace' | 'insert';
@@ -97,6 +98,14 @@ export type CommandFailureKey =
   | 'commandRestartFlow'
   | 'networkUnavailable'
   | 'keptOriginal';
+
+export function commandFailureReason(key: CommandFailureKey, timedOut = false): RunFailureReason {
+  if (key === 'sessionExpired') return 'authentication_failed';
+  if (key === 'quotaExhausted') return 'quota_exhausted';
+  if (key === 'networkUnavailable') return 'network_unavailable';
+  if (timedOut) return 'timeout';
+  return key === 'commandRetryLater' ? 'service_unavailable' : 'command_failed';
+}
 
 const KEY_BY_ACTION: Readonly<Record<ClientAction, CommandFailureKey>> = {
   reauth: 'sessionExpired',

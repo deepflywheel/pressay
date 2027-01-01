@@ -2691,7 +2691,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         let resultAuth = self.stashedAuth
         let copied = !formed.isEmpty && self.copyResult(formed, auth: resultAuth)
         if !formed.isEmpty { self.landInHistory(runId: requestId, text: formed, mode: self.spokenHistoryMode) }
-        self.reportRunTerminal(name: "run_failed", reason: (result["metadata"] as? [String: Any])?["failureReason"] as? String == "audio_encoding_failed" ? "audio_encoding_failed" : "unknown")
+        self.reportRunTerminal(name: "run_failed", reason: metadata?["failureReason"] as? String)
         self.resetVoiceControls(
           feedback: .failure(
             (result["error"] as? String) ?? self.localized("voice_failed"),

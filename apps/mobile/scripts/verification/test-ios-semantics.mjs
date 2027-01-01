@@ -226,6 +226,14 @@ func checkSwitchTutorialPolicy() {
       require(event["serverRunId"] as? String == serverId, "终态必须保留服务端身份")
       require(event["eventId"] as? String == "local", "服务端身份不得替换客户端幂等键")
     }
+    for reason in ["command_failed", "timeout", "network_unavailable", "quota_exhausted", "audio_encoding_failed", "authentication_failed", "service_unavailable"] {
+      let failure = PressayWirePayloads.runTerminal(eventId: "local", name: "run_failed", clientVersion: "1", mode: "command", reason: reason)
+      require(failure["reason"] as? String == reason, "lost failure reason")
+    }
+    let invalid = PressayWirePayloads.runTerminal(eventId: "local", name: "run_failed", clientVersion: "1", mode: "command", reason: "private text")
+    require(invalid["reason"] as? String == "unknown", "unrecognized metadata leaked")
+    let cancelled = PressayWirePayloads.runTerminal(eventId: "local", name: "run_cancelled", clientVersion: "1", mode: "command", reason: "timeout")
+    require(cancelled["reason"] == nil, "cancellation inherited failure reason")
     for outcome in ["unmodified", "modified"] {
       let confirmed = PressayWirePayloads.runTerminal(
         eventId: "local", name: "run_editable_inserted", clientVersion: "1", mode: "dictation", dictationObservation: outcome

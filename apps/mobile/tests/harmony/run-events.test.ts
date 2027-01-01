@@ -3,9 +3,11 @@ import {
   CLIENT_PLATFORM_SCHEMA,
   CREATE_CLIENT_EVENT_REQUEST_SCHEMA,
 } from '@pressay/contracts';
+import { commandFailureReason } from '../../harmony/entry/src/main/ets/ime/CommandPolicy';
 import { describe, expect, it } from 'vitest';
 
 import {
+  voiceFailureReason,
   deliveryEvent,
   RUN_EVENT_PLATFORM,
   RUN_FAILURE_REASONS,
@@ -57,6 +59,12 @@ describe('HarmonyOS IME run-terminal events', () => {
     expect(parse(body).success).toBe(true);
     expect(build()).not.toHaveProperty('startKeyPressedAt');
   });
+  it('drops non-contract values at the wire boundary', () => {
+    const reason = 'private text' as RunTerminalInput['reason'] & string;
+    expect(build({ name: 'run_failed', reason }).reason).toBe('unknown');
+    expect(build({ name: 'run_cancelled', reason })).not.toHaveProperty('reason');
+  });
+
   it('mirrors the contract failure reasons and reports as the android platform', () => {
     expect([...RUN_FAILURE_REASONS]).toEqual(CLIENT_EVENT_FAILURE_REASON_SCHEMA.options);
     expect(CLIENT_PLATFORM_SCHEMA.options).toContain(RUN_EVENT_PLATFORM);
@@ -170,4 +178,16 @@ describe('HarmonyOS IME run-terminal events', () => {
       reason: 'clipboard_write_failed',
     });
   });
+});
+
+it('keeps voice and command failure reasons distinct from recovery actions', () => {
+  expect(voiceFailureReason('reauth', false)).toBe('authentication_failed');
+  expect(voiceFailureReason('wait_quota', false)).toBe('quota_exhausted');
+  expect(voiceFailureReason(undefined, true)).toBe('timeout');
+  expect(voiceFailureReason('retry_later', false)).toBe('service_unavailable');
+  expect(commandFailureReason('sessionExpired')).toBe('authentication_failed');
+  expect(commandFailureReason('quotaExhausted')).toBe('quota_exhausted');
+  expect(commandFailureReason('networkUnavailable')).toBe('network_unavailable');
+  expect(commandFailureReason('commandRetryLater', true)).toBe('timeout');
+  expect(commandFailureReason('commandFixInput')).toBe('command_failed');
 });

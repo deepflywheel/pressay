@@ -35,12 +35,28 @@ sealed interface PressayVoiceOutcome {
     val recovery: Recovery = Recovery.NONE
   ) : PressayVoiceOutcome
 
-  enum class FailureKind {
-    MICROPHONE_BUSY,
-    MICROPHONE_PERMISSION,
-    NETWORK,
-    SERVICE,
-    AUDIO_ENCODING
+  enum class FailureKind(val reason: PressayRunFailure) {
+    MICROPHONE_BUSY(PressayRunFailure.MICROPHONE_UNAVAILABLE),
+    MICROPHONE_PERMISSION(PressayRunFailure.MICROPHONE_PERMISSION_DENIED),
+    NETWORK(PressayRunFailure.NETWORK_UNAVAILABLE),
+    SERVICE(PressayRunFailure.SERVICE_UNAVAILABLE),
+    AUDIO_ENCODING(PressayRunFailure.AUDIO_ENCODING_FAILED),
+    AUTH(PressayRunFailure.AUTHENTICATION_FAILED),
+    QUOTA(PressayRunFailure.QUOTA_EXHAUSTED),
+    TIMEOUT(PressayRunFailure.TIMEOUT),
+    INPUT_BLOCKED(PressayRunFailure.INPUT_BLOCKED),
+    COMMAND(PressayRunFailure.COMMAND_FAILED);
+
+    companion object {
+      fun forAction(action: PressayClientAction, status: Int? = null, command: Boolean = false): FailureKind = when {
+        action == PressayClientAction.REAUTH -> AUTH
+        action == PressayClientAction.WAIT_QUOTA -> QUOTA
+        status == 408 || status == 504 -> TIMEOUT
+        action == PressayClientAction.RETRY_LATER || (status ?: 0) >= 500 -> SERVICE
+        command || action == PressayClientAction.FIX_INPUT -> COMMAND
+        else -> SERVICE
+      }
+    }
   }
 
   enum class Recovery { NONE, MAIN_APP, UPGRADE_PRO }

@@ -433,6 +433,13 @@ describe('指令模式', () => {
         true,
       ]);
       expect(voiceRunController.getState()).toMatchObject({ phase: 'failed', failureKind });
+      expect(apiClient.recordClientEvent).toHaveBeenCalledWith(
+        'access-token',
+        expect.objectContaining({
+          name: 'run_failed',
+          reason: 'transportFailure' in transport ? 'timeout' : 'network_unavailable',
+        }),
+      );
     },
   );
 

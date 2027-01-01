@@ -7,9 +7,11 @@ import hilog from '@ohos.hilog';
 import http from '@ohos.net.http';
 import util from '@ohos.util';
 import { rcp } from '@kit.RemoteCommunicationKit';
+import { HTTP_TIMEOUT_CODE } from './VoiceRunPolicy';
 import { COMMAND_LIMITS } from '../generated/PressayRunPhase.generated';
 import type { PressayStore } from '../pressay/PressayStore';
 import {
+  commandFailureReason,
   commandRejectionKey,
   commandTransportKey,
   instructionWithinLimit,
@@ -27,8 +29,13 @@ export type RewriteResult = CommandResult;
 
 /** A failure the user can act on: `key` names the notice copy in the keyboard's TEXT table. */
 export class RewriteError extends Error {
-  constructor(readonly key: CommandFailureKey) {
+  readonly reason: ReturnType<typeof commandFailureReason>;
+  constructor(
+    readonly key: CommandFailureKey,
+    timedOut = false,
+  ) {
     super(key);
+    this.reason = commandFailureReason(key, timedOut);
   }
 }
 
@@ -121,8 +128,10 @@ async function executeRewrite(
       readTimeout: COMMAND_LIMITS.requestTimeoutMs,
     });
   } catch (error) {
-    hilog.warn(0x5052, 'PressayIme', 'command request failed: %{public}s', String(error));
-    throw new RewriteError(commandTransportKey(error));
+    throw new RewriteError(
+      commandTransportKey(error),
+      (error as { code?: number } | null)?.code === HTTP_TIMEOUT_CODE,
+    );
   }
   if (response.responseCode === 401) {
     // Invalidate exactly the session this request used; a later sign-in or another account is untouched.
@@ -137,7 +146,10 @@ async function executeRewrite(
       response.responseCode,
       errorCode(String(response.result)),
     );
-    throw new RewriteError(commandRejectionKey(response.responseCode, String(response.result)));
+    throw new RewriteError(
+      commandRejectionKey(response.responseCode, String(response.result)),
+      response.responseCode === 408 || response.responseCode === 504,
+    );
   }
   const reply = parseCommandResult(String(response.result), requestId, selection);
   if (!reply) {

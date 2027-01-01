@@ -40,7 +40,11 @@ class PressayRewriteClient(private val context: Context) {
   }
 
   /** A failure with its contract action and copy; other anomalies (unreadable or malformed answers) are categorized as "retained as original." */
-  private class RewriteFailure(message: String, val action: PressayClientAction) : IllegalStateException(message)
+  private class RewriteFailure(
+    message: String,
+    val action: PressayClientAction,
+    val kind: PressayVoiceOutcome.FailureKind = PressayVoiceOutcome.FailureKind.forAction(action, command = true)
+  ) : IllegalStateException(message)
 
   private val store = PressayStore.forContext(context)
   private val nativeStrings = PressayNativeStrings(context)
@@ -66,7 +70,7 @@ class PressayRewriteClient(private val context: Context) {
     instruction: String,
     writingContext: Map<String, String> = emptyMap(),
     onSuccess: (String, Int, PressayCommandDelivery) -> Unit,
-    onFailure: (String, PressayVoiceOutcome.Recovery) -> Unit
+    onFailure: (String, PressayVoiceOutcome.Recovery, PressayRunFailure) -> Unit
   ): PendingRewrite {
     val pending = PendingRewrite()
     val requestId = java.util.UUID.randomUUID().toString()
@@ -89,16 +93,17 @@ class PressayRewriteClient(private val context: Context) {
         }
         val response = try {
           execute(pending, auth.ownerId, accessToken, requestId, selection, instruction, writingContext)
-        } catch (_: IOException) {
+        } catch (io: IOException) {
           if (pending.cancelled) return@thread
           // No answer: without a validated network it is a network problem, otherwise (timeout, refused, reset)
           // a service failure (`PressayConnectionFailurePolicy`, the same rule as dictation).
           throw when (PressayConnectionFailurePolicy.classify(networkState.isValidatedOnline())) {
             PressayConnectionFailureKind.NETWORK ->
-              RewriteFailure(nativeStrings.get(R.string.error_network_unavailable), PressayClientAction.RETRY_LATER)
+              RewriteFailure(nativeStrings.get(R.string.error_network_unavailable), PressayClientAction.RETRY_LATER, PressayVoiceOutcome.FailureKind.NETWORK)
 
             PressayConnectionFailureKind.SERVICE ->
-              RewriteFailure(nativeStrings.forAction(PressayClientAction.RETRY_LATER), PressayClientAction.RETRY_LATER)
+              RewriteFailure(nativeStrings.forAction(PressayClientAction.RETRY_LATER), PressayClientAction.RETRY_LATER,
+                if (io is java.net.SocketTimeoutException) PressayVoiceOutcome.FailureKind.TIMEOUT else PressayVoiceOutcome.FailureKind.SERVICE)
           }
         }
         if (response == null) {
@@ -111,7 +116,7 @@ class PressayRewriteClient(private val context: Context) {
         if (pending.cancelled) return@thread
         val message = (error as? RewriteFailure)?.message ?: nativeStrings.get(R.string.error_operation_kept_original)
         val recovery = (error as? RewriteFailure)?.action?.let(PressayNotificationRecovery::forAction) ?: PressayVoiceOutcome.Recovery.NONE
-        main.post { if (!pending.cancelled) onFailure(message, recovery) }
+        main.post { if (!pending.cancelled) onFailure(message, recovery, (error as? RewriteFailure)?.kind?.reason ?: PressayRunFailure.COMMAND_FAILED) }
       }
     }
     return pending
@@ -159,7 +164,7 @@ class PressayRewriteClient(private val context: Context) {
           null
         }
         val action = PressayClientAction.forCode(PressayNativeStrings.errorCodeOf(body))
-        throw RewriteFailure(nativeStrings.forAction(action), action)
+        throw RewriteFailure(nativeStrings.forAction(action), action, PressayVoiceOutcome.FailureKind.forAction(action, response.code, command = true))
       }
       return parseResult(response.body?.string(), requestId, selection)
         ?: throw IllegalStateException(nativeStrings.get(R.string.error_operation_kept_original))

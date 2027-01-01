@@ -8,6 +8,16 @@ import org.junit.Test
 
 /** Generate a bidirectional collection of serializer and server-side contract fixtures. */
 class PressayWireGoldenTest {
+  @Test fun onlyAllowlistedFailureReasonsAreSent() {
+    fun body(name: String, reason: String?) = PressayWirePayloads.runTerminal("local", name, "1", "command", reason)
+    for (reason in PressayRunFailure.entries) {
+      assertEquals(reason.wireValue, body("run_failed", reason.wireValue).getString("reason"))
+    }
+    assertEquals("unknown", body("run_failed", "private text").getString("reason"))
+    assertEquals("unknown", body("run_editable_failed", null).getString("reason"))
+    assertEquals(false, body("run_cancelled", "timeout").has("reason"))
+  }
+
   @Test fun transcriptFieldsAreRestrictedByKind() {
     val partial = PressayWirePayloads.transcript("transcript_partial", "hello", "en", 0.0, 10.0)
     val final = PressayWirePayloads.transcript("transcript_final", "hello", "en", 0.0, 10.0)

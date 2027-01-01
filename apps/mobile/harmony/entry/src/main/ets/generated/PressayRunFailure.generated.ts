@@ -1,0 +1,21 @@
+// Generated from CLIENT_EVENT_FAILURE_REASON_SCHEMA.
+export const RUN_FAILURE_REASONS = [
+  'microphone_unavailable',
+  'microphone_permission_denied',
+  'notification_permission_denied',
+  'capture_failed',
+  'audio_encoding_failed',
+  'network_unavailable',
+  'service_unavailable',
+  'quota_exhausted',
+  'authentication_failed',
+  'command_failed',
+  'refinement_failed',
+  'timeout',
+  'delivery_in_flight',
+  'clipboard_write_failed',
+  'history_write_failed',
+  'gesture_rejected',
+  'input_blocked',
+  'unknown',
+] as const;
