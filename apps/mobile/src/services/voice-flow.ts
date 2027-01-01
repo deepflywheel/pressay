@@ -63,6 +63,9 @@ import type { RecordingSession } from './file-recovery';
 import { makeUuid } from './uuid';
 import {
   AudioEncodingError,
+  VoiceTimeoutError,
+  VoiceCaptureError,
+  nativeCaptureFailureReason,
   MicrophoneBusyError,
   NetworkUnavailableError,
   PressayChannelConnectionError,
@@ -384,7 +387,7 @@ export class VoiceRun {
     this.removeAudioInterruptionListener = mobileRuntime.onAudioCaptureInterrupted((event) => {
       if (event.reason === 'microphone_busy') this.handleMicrophonePreempted();
       else if (event.reason === 'user_stopped') void this.stop();
-      else this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
+      else this.fail(new VoiceCaptureError(), false);
     });
     try {
       await mobileRuntime.startAudioCapture();
@@ -953,8 +956,7 @@ export class VoiceRun {
       () => {
         if (this.settled || this.asrWinner) return;
         this.asr.failRealtime('timeout');
-        if (!this.finishPartial() && !this.offerRetry())
-          this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
+        if (!this.finishPartial() && !this.offerRetry()) this.fail(new VoiceTimeoutError(), false);
       },
       Math.max(0, SPEECH_FALLBACK.automaticAsrMs - elapsed),
     );
@@ -966,12 +968,13 @@ export class VoiceRun {
       // After the natural stop of mining, the last blocks within the authorized range may still be in the event queue. Wait until the number of receipts is complete, and then seal them.
       // Otherwise, the short spoken final sound cannot be recognized in real time.
       if (!(await this.drainCapture(await mobileRuntime.stopAudioCapture())))
-        throw new Error('capture drain timeout');
-    } catch {
+        throw new VoiceTimeoutError();
+    } catch (error) {
       // The audio capture was taken by the system during the mic grab termination. The stop capturing fails, but does not affect the completion of the sent content.
       if (!this.truncatedByMicrophone) {
         // The native sample count was not confirmed. No complete file can be sealed for recovery.
-        this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
+        const timedOut = nativeCaptureFailureReason(error) === 'timeout';
+        this.fail(timedOut ? new VoiceTimeoutError() : new VoiceCaptureError(), false);
         return;
       }
     }
@@ -981,11 +984,11 @@ export class VoiceRun {
       const sealed = await this.options.recording?.seal();
       this.recordedSamples = sealed?.sampleCount ?? this.capturedSamples;
       if (sealed?.state === 'incomplete') {
-        this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
+        this.fail(new VoiceCaptureError(), false);
         return;
       }
     } catch {
-      this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
+      this.fail(new VoiceCaptureError(), false);
       return;
     }
     if (this.settled) return;
@@ -1135,7 +1138,7 @@ export class VoiceRun {
     // After the segment narration and translation timeouts, the existing organized draft on the local machine will be used to preserve the original text, consistent with the desktop version.
     this.terminalTimer = setTimeout(() => {
       if (this.hasLocalSegmentedTranscript()) void this.deliverLocalTranscript();
-      else this.fail(new Error(SERVICE_FAILURE_MESSAGE));
+      else this.fail(new VoiceTimeoutError());
     }, speechTerminalTimeoutMs(this.segmentedFlow));
   }
 
@@ -1776,7 +1779,7 @@ export class VoiceRun {
       this.clearConnectTimer();
       this.fileFullText = text;
       this.terminalTimer = setTimeout(
-        () => this.fail(new Error(SERVICE_FAILURE_MESSAGE), false),
+        () => this.fail(new VoiceTimeoutError(), false),
         SPEECH_FALLBACK.fileGrantTimeoutMs +
           SPEECH_FLOW_TICKET_TIMEOUT_MS +
           SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS +
@@ -1996,7 +1999,7 @@ export class VoiceRun {
       () => {
         // Realtime did not get ready in time (ticket or connection still pending).
         this.asr.failRealtime('timeout');
-        this.fail(new Error(SERVICE_FAILURE_MESSAGE));
+        this.fail(new VoiceTimeoutError());
       },
       Math.max(0, SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS - (Date.now() - this.startedAt)),
     );

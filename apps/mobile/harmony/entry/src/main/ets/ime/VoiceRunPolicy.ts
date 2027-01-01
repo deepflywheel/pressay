@@ -220,6 +220,9 @@ export function reconnectBudgetRemainingMs(input: {
   return input.stoppedAt + SPEECH_CONTINUITY.reconnectAfterStopBudgetMs - input.now;
 }
 
+/** @ohos.net.http BusinessError for CURLE_OPERATION_TIMEDOUT. */
+export const HTTP_TIMEOUT_CODE = 2300028;
+
 export function ticketAction(status: number, code: string): ClientAction {
   return status === 401 ? 'reauth' : clientActionForCode(code);
 }

@@ -1289,14 +1289,14 @@ class PressayKeyboardService :
         )
         writeBackCommandModeResult(id, selection, scope, instruction, result, delivery)
       },
-      onFailure = { message, recovery ->
+      onFailure = { message, recovery, reason ->
         if (!editApplying || runId != id) return@rewriteSelection
         PressayDevLog.w(COMMAND_TAG) { "rewrite failed" }
         activeRewrite = null
         // Neither ineffective instructions nor service failures will change the selection; if the account has changed, it will be silently closed.
         runMetadata.remove(id)
         if (!secureInput && runOwnerId == expectedOwner && runHistoryAuth == store.authSnapshot() && store.hasDataSendingConsent(expectedOwner)) {
-          reportRunTerminal("run_failed", reason = "command_failed")
+          reportRunTerminal("run_failed", reason = reason.wireValue)
           finishEdit(null)
           showFailureNotice(
             message,
@@ -1382,13 +1382,7 @@ class PressayKeyboardService :
 
   private fun failVoice(outcome: PressayVoiceOutcome.Failed) {
     // No deliverable results: Both oral and directive modes were reported as complete failures; the rewritten directive transcription was not considered substantive and was not retained.
-    val reason = when (outcome.kind) {
-      PressayVoiceOutcome.FailureKind.MICROPHONE_BUSY -> "microphone_unavailable"
-      PressayVoiceOutcome.FailureKind.MICROPHONE_PERMISSION -> "microphone_permission_denied"
-      PressayVoiceOutcome.FailureKind.NETWORK -> "network_unavailable"
-      PressayVoiceOutcome.FailureKind.SERVICE -> "service_unavailable"
-      PressayVoiceOutcome.FailureKind.AUDIO_ENCODING -> "audio_encoding_failed"
-    }
+    val reason = outcome.kind.reason.wireValue
     reportRunTerminal("run_failed", reason = reason)
     runId?.let { runMetadata.remove(it) }
     liveText = ""

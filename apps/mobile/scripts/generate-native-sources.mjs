@@ -25,10 +25,20 @@ export async function generateNativeSources({ check = false, scope = 'all' } = {
   if (scope !== 'colors') {
     // Legacy rows compete for an id before the RN reader runs. Project its accepted statuses
     // and exact UTC calendar grammar to all native readers, including leap years.
-    const { DICTIONARY_INJECTION_LIMIT } = await import('@pressay/contracts');
+    const { CLIENT_EVENT_FAILURE_REASON_SCHEMA, DICTIONARY_INJECTION_LIMIT } =
+      await import('@pressay/contracts');
     targets.push([
       `${arkts}/PressayDictionary.generated.ts`,
       `// Generated from the dictionary contract.\nexport const DICTIONARY_INJECTION_LIMIT = ${DICTIONARY_INJECTION_LIMIT};\n`,
+    ]);
+    const reasons = CLIENT_EVENT_FAILURE_REASON_SCHEMA.options;
+    const swiftReasons = reasons.map((reason) => `  "${reason}",`).join('\n');
+    const kotlinReasons = reasons
+      .map((reason) => `  ${reason.toUpperCase()}("${reason}"),`)
+      .join('\n');
+    targets.push([
+      `${arkts}/PressayRunFailure.generated.ts`,
+      `// Generated from CLIENT_EVENT_FAILURE_REASON_SCHEMA.\nexport const RUN_FAILURE_REASONS = [\n${reasons.map((reason) => `  '${reason}',`).join('\n')}\n] as const;\n`,
     ]);
     const { HISTORY_ENTRY_SCHEMA } = await import('@pressay/local-storage');
     const statuses = HISTORY_ENTRY_SCHEMA.shape.status.options
@@ -86,8 +96,25 @@ export const HISTORY_DATE = new RegExp(
 );
 `,
       ],
-      ['ios/Shared/PressayRunPhase.generated.swift', nativeRunPhase.swift],
+      [
+        'ios/Shared/PressayRunPhase.generated.swift',
+        `${nativeRunPhase.swift}
+let pressayRunFailureReasons: Set<String> = [
+${swiftReasons}
+]
+`,
+      ],
       [`${kotlin}/PressayRunPhase.generated.kt`, nativeRunPhase.kotlin],
+      [
+        `${kotlin}/PressayRunFailure.generated.kt`,
+        `// Generated from CLIENT_EVENT_FAILURE_REASON_SCHEMA.
+package com.deepflywheel.pressay
+
+enum class PressayRunFailure(val wireValue: String) {
+${kotlinReasons}
+}
+`,
+      ],
       ['audio/codec/recording-limits.generated.h', nativeRunPhase.c],
       ['ios/Shared/PressayClientAction.generated.swift', nativeErrorAction.swift],
       [`${kotlin}/PressayClientAction.generated.kt`, nativeErrorAction.kotlin],

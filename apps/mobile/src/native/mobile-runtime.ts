@@ -2,6 +2,7 @@ import { RECORDING_MANIFEST_SCHEMA, type RecordingManifest } from '@pressay/loca
 import type {
   CommandRequestBody,
   ClientAsrDiagnostics,
+  ClientEventFailureReason,
   DiagnosticAttempt,
   DictationContext,
   EncryptedContext,
@@ -115,7 +116,7 @@ export interface KeyboardLivePayload {
  * The host app no longer retains any history for keyboard input.
  */
 export interface KeyboardRunMetadata {
-  failureReason?: 'audio_encoding_failed';
+  failureReason?: ClientEventFailureReason;
   durationMs: number;
   detectedLanguage: string | null;
   wordCount: number;
@@ -136,7 +137,7 @@ export interface KeyboardRunMetadata {
 
 /** Terminal metadata of a keyboard run that produced no text (failure, no speech). */
 export interface KeyboardRunFailureMetadata {
-  failureReason?: 'audio_encoding_failed';
+  failureReason?: ClientEventFailureReason;
   recoveryAction?: 'open_app' | 'upgrade_pro';
   asrDiagnostics?: ClientAsrDiagnostics;
 }

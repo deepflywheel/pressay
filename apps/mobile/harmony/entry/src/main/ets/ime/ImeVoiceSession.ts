@@ -44,6 +44,7 @@ import {
   reconnectBackoffMs,
   reconnectBudgetRemainingMs,
   reconnectRetryable,
+  HTTP_TIMEOUT_CODE,
   ticketAction,
   ticketAllowsFile,
   speechFallbackDelayMs,
@@ -63,7 +64,7 @@ import type {
   HedgeAttempt,
   RealtimeAsrResult,
 } from './VoiceRunPolicy';
-import type { RunFailureReason } from './RunEvents';
+import { voiceFailureReason, type RunFailureReason } from './RunEvents';
 import {
   SPEECH_FALLBACK,
   SEGMENTED_SPEECH_TIMING,
@@ -183,9 +184,6 @@ type TicketAttemptResult =
   | { kind: 'invalid'; message: VoiceFailureKey }
   | { kind: 'transport'; timeout: boolean; message: VoiceFailureKey; code?: number }
   | { kind: 'cancelled' };
-
-/** @ohos.net.http BusinessError code for an operation timeout (curl CURLE_OPERATION_TIMEDOUT). */
-const HTTP_TIMEOUT_CODE = 2300028;
 
 /** A file-recovery failure tagged with its diagnostics result. */
 class FileAttemptError extends Error {
@@ -463,22 +461,24 @@ export class ImeVoiceSession {
     }
     if (!this.store.hasDataSendingConsent(auth.ownerId)) {
       this.needsApp = true;
-      this.fail('consent');
+      this.fail('consent', 'error', 'input_blocked');
       return false;
     }
     this.auth = { ownerId: auth.ownerId, accessToken: auth.accessToken };
     const encoder = codec.open();
     if (encoder === null) {
-      this.fail('encodingUnavailable');
+      this.fail('encodingUnavailable', 'error', 'audio_encoding_failed');
       return false;
     }
     this.encoder = encoder;
     this.startedAt = Date.now();
     try {
       await this.openMicrophone();
-    } catch {
+    } catch (error) {
       this.needsApp = true;
-      this.fail('microphone', 'error', 'microphone_permission_denied');
+      // Only an explicit permission denial establishes that the user blocked microphone access.
+      const denied = (error as { code?: number } | null)?.code === 201;
+      this.fail('microphone', 'error', denied ? 'microphone_permission_denied' : 'capture_failed');
       return false;
     }
     if (this.terminated) {
@@ -502,11 +502,12 @@ export class ImeVoiceSession {
   ): Promise<void> {
     if (this.confirmed || this.terminated) return;
     const auth = this.auth;
-    if (!auth) return this.fail('signIn');
+    if (!auth) return this.fail('signIn', 'error', 'authentication_failed');
     const now = this.store.authSnapshot();
     if (now.ownerId !== auth.ownerId || now.accessToken !== auth.accessToken)
       return this.fail('accountChanged');
-    if (!this.store.hasDataSendingConsent(auth.ownerId)) return this.fail('consent');
+    if (!this.store.hasDataSendingConsent(auth.ownerId))
+      return this.fail('consent', 'error', 'input_blocked');
     this.confirmed = true;
     this.mode = mode;
     this.fileCapabilityKnown = (account ?? Promise.resolve(null)).then(
@@ -578,7 +579,10 @@ export class ImeVoiceSession {
           return this.fail(
             outcome.message,
             'rejected',
-            this.needsApp ? 'authentication_failed' : 'service_unavailable',
+            voiceFailureReason(
+              ticketAction(outcome.status, outcome.code),
+              outcome.status === 408 || outcome.status === 504,
+            ),
             false,
           );
       }
@@ -602,7 +606,12 @@ export class ImeVoiceSession {
       this.fail(
         outcome.kind === 'cancelled' ? 'connection' : outcome.message,
         'error',
-        this.needsApp ? 'authentication_failed' : 'service_unavailable',
+        outcome.kind === 'http'
+          ? voiceFailureReason(
+              ticketAction(outcome.status, outcome.code),
+              outcome.status === 408 || outcome.status === 504,
+            )
+          : voiceFailureReason(undefined, outcome.kind === 'transport' && outcome.timeout),
       );
       return;
     }
@@ -1233,7 +1242,11 @@ export class ImeVoiceSession {
           this.callbacks.onEmpty?.();
           return;
         }
-        this.fail(voiceErrorMessage(reason), reason === 'quota_exhausted' ? 'rejected' : 'error');
+        this.fail(
+          voiceErrorMessage(reason),
+          reason === 'quota_exhausted' ? 'rejected' : 'error',
+          voiceFailureReason(ticketAction(0, reason), false),
+        );
         break;
       }
       default:
@@ -1553,7 +1566,10 @@ export class ImeVoiceSession {
     this.fail(
       outcome.message,
       'rejected',
-      this.needsApp ? 'authentication_failed' : 'service_unavailable',
+      voiceFailureReason(
+        ticketAction(outcome.status, outcome.code),
+        outcome.status === 408 || outcome.status === 504,
+      ),
       (ticketAction(outcome.status, outcome.code) === 'retry_later' ||
         (!!this.continuationTicket && ticketAllowsFile(outcome.status, outcome.code, true))) &&
         this.asrWinner === null,
@@ -1842,7 +1858,9 @@ export class ImeVoiceSession {
   ): void {
     if (this.terminated) return;
     // The first specific cause is what a later run_failed reports (a file fallback may fail afterwards).
-    if (this.failureReason === 'service_unavailable') this.failureReason = reason;
+    if (this.failureReason === 'service_unavailable')
+      this.failureReason =
+        result === 'timeout' && reason === 'service_unavailable' ? 'timeout' : reason;
     this.diagnostics.failRealtime(result);
     if (result === 'timeout') this.diagnostics.endFinish('timeout');
     // The racing file attempt already found no speech: with realtime gone too, end quietly like a no-speech run.
@@ -2202,7 +2220,9 @@ export class ImeVoiceSession {
       this.callbacks.onFailed(
         this.fileFailureMessage || 'incomplete',
         this.recoveryForKeyboard(),
-        this.failureReason,
+        failure === 'timeout' && this.failureReason === 'service_unavailable'
+          ? 'timeout'
+          : this.failureReason,
       );
     else if (outcome !== 'no_speech') done(outcome);
     else this.callbacks.onEmpty?.();

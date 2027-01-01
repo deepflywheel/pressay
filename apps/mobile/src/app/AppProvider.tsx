@@ -117,7 +117,7 @@ import {
 import { devlog } from '../services/devlog';
 import { commandInstructionOf, keyboardRunReportedPhase } from '../services/command-run';
 import { RecordingSession } from '../services/file-recovery';
-import { AudioEncodingError, VoiceRunCancelledError } from '../services/voice-channel';
+import { keyboardFailureReason, VoiceRunCancelledError } from '../services/voice-channel';
 import { VoiceRun, type VoiceRunSnapshot } from '../services/voice-flow';
 import { voiceTicketWarmSlot } from '../services/voice-ticket-warm-slot';
 import { createTicketLifecycleQaProbe } from '../services/ticket-lifecycle-qa';
@@ -1471,6 +1471,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
           : null,
       );
       let voiceRun: VoiceRun | null = null;
+      let rewriting = false;
       try {
         // The host is the host app itself (such as using the Pressay keyboard in the feedback input field): The keyboard can only appear in the foreground App.
         // So the host app is in the foreground without any jumps (unknown), also by itself. At this time, there is no page switching, and the current interface and input focus are retained as they were.
@@ -1555,6 +1556,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         let commandInstruction: string | null = null;
         let commandDelivery: 'replace' | 'insert' | null = null;
         if (event.runMode === 'command') {
+          rewriting = true;
           commandInstruction = commandInstructionOf(result);
           // A rewrite range confirmed at `T_confirm` (commit) wins over the selection read at `T_press` (start).
           const range = keyboardRunRewriteMaterials.current.get(event.requestId);
@@ -1568,6 +1570,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
             range === undefined ? event.writingContext : undefined,
           );
           if (commandAbort?.signal.aborted) return;
+          rewriting = false;
           deliveredText = rewritten.text;
           deliveredWordCount = rewritten.wordCount;
           commandDelivery = rewritten.delivery;
@@ -1722,9 +1725,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         const asrDiagnostics = voiceRun?.asrDiagnostics;
         await mobileRuntime.completeKeyboardVoiceRequest(event.requestId, '', message, {
           ...(asrDiagnostics ? { asrDiagnostics } : {}),
-          ...(error instanceof AudioEncodingError
-            ? { failureReason: 'audio_encoding_failed' as const }
-            : {}),
+          failureReason: keyboardFailureReason(error, rewriting),
           ...(action === 'wait_quota'
             ? { recoveryAction: 'upgrade_pro' as const }
             : ['reauth', 'restart_flow', 'update_client'].includes(action ?? '')

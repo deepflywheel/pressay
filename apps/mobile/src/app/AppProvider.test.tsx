@@ -186,7 +186,12 @@ vi.mock('../services/voice-ticket-warm-slot', () => ({
 
 import { DEFAULT_MY_PREFERENCES, type EmailOtpPurpose } from '@pressay/contracts';
 
-import { AccountDeletedError, ApiError, reportSessionRejection } from '../services/api-error';
+import {
+  AccountDeletedError,
+  ApiError,
+  NoResponseError,
+  reportSessionRejection,
+} from '../services/api-error';
 import { recentDevlog, resetDevlogForTests } from '../services/devlog';
 import { AppProvider, useApp } from './AppProvider';
 
@@ -1135,8 +1140,16 @@ describe('键盘服务端身份交接', () => {
     expect(call).toBeDefined();
     expect(call?.[1]).toBe('');
     expect(call?.[2]).not.toContain('服务端诊断');
+    const failureReason =
+      code === 'quota_exhausted'
+        ? 'quota_exhausted'
+        : code === 'upstream_unavailable'
+          ? 'service_unavailable'
+          : 'unknown';
+    expect(call?.[3]).toHaveProperty('failureReason', failureReason);
     if (opensApp)
       expect(call?.[3]).toEqual({
+        failureReason,
         recoveryAction: code === 'quota_exhausted' ? 'upgrade_pro' : 'open_app',
       });
     else expect(call?.[3]).not.toHaveProperty('recoveryAction');
@@ -1175,6 +1188,39 @@ describe('键盘服务端身份交接', () => {
 });
 
 describe('指令 run 的历史详情', () => {
+  it.each([
+    [new NoResponseError('private', true), 'timeout'],
+    [new ApiError('private', 400, 'command_instruction_unclear'), 'command_failed'],
+    [new ApiError('private', 429, 'quota_exhausted'), 'quota_exhausted'],
+  ] as const)(
+    'passes a structured rewrite failure to the keyboard for %s',
+    async (error, reason) => {
+      probes.runtime.readStore.mockResolvedValue(signedInStore());
+      const renderer = await mount();
+      probes.api.executeCommand.mockRejectedValueOnce(error);
+      const run = await startKeyboardRun('kb-rewrite-failure', { runMode: 'command' });
+      await act(async () => {
+        run.resolveResult({
+          outcome: 'succeeded',
+          runId: 'run-command-1',
+          refinedText: 'Rewrite',
+          sentences: [{ rawText: 'Rewrite' }],
+          durationMs: 1500,
+          detectedLanguage: null,
+          wordCount: 1,
+        });
+      });
+      await flush();
+      expect(probes.runtime.completeKeyboardVoiceRequest).toHaveBeenCalledWith(
+        'kb-rewrite-failure',
+        '',
+        expect.not.stringContaining('private'),
+        expect.objectContaining({ failureReason: reason }),
+      );
+      act(() => renderer.unmount());
+    },
+  );
+
   it('口述指令随结果元数据交给键盘写进指令详情，不进替换正文', async () => {
     probes.runtime.readStore.mockResolvedValue(signedInStore());
     const renderer = await mount();

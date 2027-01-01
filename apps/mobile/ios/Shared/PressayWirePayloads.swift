@@ -27,7 +27,10 @@ enum PressayWirePayloads {
       "clientVersion": clientVersion,
     ]
     if let startKeyPressedAt { body["startKeyPressedAt"] = startKeyPressedAt }
-    if let reason { body["reason"] = reason }
+    // App Group metadata may originate from an older host. Never forward arbitrary strings.
+    if name == "run_failed" || name == "run_editable_failed" || name == "run_non_editable_failed" {
+      body["reason"] = reason.flatMap { pressayRunFailureReasons.contains($0) ? $0 : nil } ?? "unknown"
+    }
     if let dictationObservation { body["dictationObservation"] = dictationObservation }
     // The translation of “run the wire `mode`” remains a dictation. For product mode, additional parameters are required: events API and `productMode`.
     if let productMode { body["productMode"] = productMode }

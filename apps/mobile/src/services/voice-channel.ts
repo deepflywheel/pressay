@@ -1,6 +1,6 @@
-import type { SpeechFlowErrorReason } from '@pressay/contracts';
+import type { ClientEventFailureReason, SpeechFlowErrorReason } from '@pressay/contracts';
 import { CLIENT_HEADER_VALUE } from './api-client';
-import { ApiError, NoResponseError } from './api-error';
+import { ApiError, FileRequestError, NoResponseError } from './api-error';
 
 export const SERVICE_FAILURE_MESSAGE = '语音服务暂时不可用，请重试';
 const NETWORK_FAILURE_MESSAGE = 'mobile.voice.error.network_unavailable';
@@ -26,7 +26,7 @@ export function openBusinessSocket(url: string): WebSocket {
 
 export class NetworkUnavailableError extends PressayChannelConnectionError {
   readonly reason = 'network_unavailable' as const;
-  constructor() {
+  constructor(readonly timedOut = false) {
     super(NETWORK_FAILURE_MESSAGE);
     this.name = 'NetworkUnavailableError';
   }
@@ -77,9 +77,64 @@ export function speechFlowFailure(
   }
 }
 
+export class VoiceCaptureError extends Error {
+  constructor() {
+    super(SERVICE_FAILURE_MESSAGE);
+  }
+}
+
+export class VoiceTimeoutError extends Error {
+  constructor() {
+    super(SERVICE_FAILURE_MESSAGE);
+  }
+}
+
+// React Native capture errors have their own local code space, independent of HTTP actions.
+const captureReasons = new Map<string, 'timeout' | 'capture_failed'>([
+  ['audio_drain_timeout', 'timeout'],
+  ['audio_start_failed', 'capture_failed'],
+  ['audio_not_capturing', 'capture_failed'],
+  ['recording_failed', 'capture_failed'],
+]);
+
+export function nativeCaptureFailureReason(error: unknown) {
+  if (error instanceof VoiceTimeoutError) return 'timeout';
+  if (error instanceof VoiceCaptureError) return 'capture_failed';
+  if (error instanceof ApiError || !error || typeof error !== 'object' || !('code' in error))
+    return;
+  return typeof error.code === 'string' ? captureReasons.get(error.code) : undefined;
+}
+
+/** Classify structured failures only. Never serialize exception text or infer a stage from the run mode. */
+export function keyboardFailureReason(
+  error: unknown,
+  rewriting: boolean,
+): ClientEventFailureReason {
+  if (error instanceof AudioEncodingError) return 'audio_encoding_failed';
+  if (error instanceof MicrophoneBusyError) return 'microphone_unavailable';
+  const capture = nativeCaptureFailureReason(error);
+  if (capture) return capture;
+  if (error instanceof NetworkUnavailableError || error instanceof NoResponseError)
+    return error.timedOut ? 'timeout' : 'network_unavailable';
+  if (error instanceof FileRequestError)
+    return error.result === 'timeout' ? 'timeout' : 'service_unavailable';
+  if (error instanceof ApiError) {
+    if (error.action === 'reauth') return 'authentication_failed';
+    if (error.action === 'wait_quota') return 'quota_exhausted';
+    if (error.status === 408 || error.status === 504) return 'timeout';
+    if (error.action === 'retry_later' || error.status >= 500) return 'service_unavailable';
+    if (error.action === 'fix_input' || rewriting) return 'command_failed';
+  }
+  if (rewriting) return 'command_failed';
+  if (error instanceof PressayChannelConnectionError) return 'service_unavailable';
+  return 'unknown';
+}
+
 export function normalizeServiceFailure(error: unknown): Error {
   if (
     error instanceof ApiError ||
+    error instanceof VoiceTimeoutError ||
+    error instanceof VoiceCaptureError ||
     error instanceof AudioEncodingError ||
     error instanceof NetworkUnavailableError ||
     error instanceof MicrophoneBusyError
@@ -95,7 +150,7 @@ export function normalizeServiceFailure(error: unknown): Error {
           error.message,
         )))
   ) {
-    return new NetworkUnavailableError();
+    return new NetworkUnavailableError(error instanceof NoResponseError && error.timedOut);
   }
   return error instanceof Error && error.message === SERVICE_FAILURE_MESSAGE
     ? error

@@ -255,7 +255,7 @@ class PressayVoiceClient(
       val report = if (providerReady) null else claimConnectFailureReport(PressayProviderConnectFailure.Timeout)
       // Only the realtime ASR side counts: still waiting for the ticket (grant) or the provider (connect).
       if (!providerReady) asrDiagnostics.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = false)
-      failConnection()
+      failConnection(timedOut = true)
       report?.invoke()
     }
   }
@@ -273,7 +273,7 @@ class PressayVoiceClient(
         if (segmentedFlow && localSegmentedText().isNotBlank()) {
           deliverLocalRaw()
         } else {
-          fail(serviceFailureMessage())
+          fail(serviceFailureMessage(), PressayVoiceOutcome.FailureKind.TIMEOUT)
         }
       }
     }
@@ -286,7 +286,7 @@ class PressayVoiceClient(
           finishSegmentedAtDeadline()
         } else {
           asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.TIMEOUT)
-          fail(serviceFailureMessage(), allowFile = false)
+          fail(serviceFailureMessage(), PressayVoiceOutcome.FailureKind.TIMEOUT, allowFile = false)
         }
       }
     }
@@ -470,7 +470,7 @@ class PressayVoiceClient(
       callback.onTerminal(
         requestedRunId,
         PressayVoiceOutcome.Failed(
-          PressayVoiceOutcome.FailureKind.SERVICE,
+          PressayVoiceOutcome.FailureKind.INPUT_BLOCKED,
           nativeStrings.get(R.string.error_data_sending_consent_required),
           PressayVoiceOutcome.Recovery.MAIN_APP
         )
@@ -656,10 +656,8 @@ class PressayVoiceClient(
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         // The hedge is over (every attempt answered or failed): record the grant failure now, with its real reason.
         val rejection = error as? VoiceStartException
-        asrDiagnostics.reportRealtime(
-          PressayAsrDiagnostics.RealtimeStep.GRANT,
-          PressayAsrDiagnostics.grantFailure(error, rejection?.action, rejection?.httpStatus)
-        )
+        val grantResult = PressayAsrDiagnostics.grantFailure(error, rejection?.action, rejection?.httpStatus)
+        asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.GRANT, grantResult)
         val capturedAuth = runAuthSnapshot
         if (store.authSnapshot() != capturedAuth) return@thread
         if (recoverRejectedContinuation(rejection)) return@thread
@@ -680,9 +678,14 @@ class PressayVoiceClient(
         } else if (error is VoiceStartException) {
           // HTTP has provided stable actions: 401/429/retry_later, all of which retain real actionable descriptions.
           // No longer to be discarded in the network classifier for socket/transfer failures.
-          fail(nativeStrings.forAction(error.action, error.code), recovery = PressayNotificationRecovery.forAction(error.action), allowFile = error.action == PressayClientAction.RETRY_LATER)
+          fail(
+            nativeStrings.forAction(error.action, error.code),
+            PressayVoiceOutcome.FailureKind.forAction(error.action, error.httpStatus),
+            recovery = PressayNotificationRecovery.forAction(error.action),
+            allowFile = error.action == PressayClientAction.RETRY_LATER
+          )
         } else {
-          handleConnectionFailure(generation)
+          handleConnectionFailure(generation, grantTimedOut = grantResult == PressayAsrDiagnostics.RealtimeResult.TIMEOUT)
         }
       }
     }
@@ -917,7 +920,7 @@ class PressayVoiceClient(
 
                   !fileInput && replayRunId != null && message.optBoolean("retryable") -> reconnectAttemptFailed()
 
-                  else -> fail(voiceErrorMessage(reason), allowFile = reason == "upstream_unavailable")
+                  else -> fail(voiceErrorMessage(reason), PressayVoiceOutcome.FailureKind.forAction(PressayClientAction.forCode(reason)), allowFile = reason == "upstream_unavailable")
                 }
               }
             }
@@ -1908,7 +1911,12 @@ class PressayVoiceClient(
           if (action == null || PressaySpeechContinuityPolicy.retryable(action)) {
             reconnectAttemptFailed()
           } else {
-            fail(nativeStrings.forAction(action), recovery = PressayNotificationRecovery.forAction(action), allowFile = false)
+            fail(
+              nativeStrings.forAction(action),
+              PressayVoiceOutcome.FailureKind.forAction(action, rejection.httpStatus),
+              recovery = PressayNotificationRecovery.forAction(action),
+              allowFile = false
+            )
           }
         }
         return@thread
@@ -2099,7 +2107,11 @@ class PressayVoiceClient(
     }
   }
 
-  private fun handleConnectionFailure(generation: Int, providerFailure: PressayProviderConnectFailure? = null) = synchronized(asrRace) {
+  private fun handleConnectionFailure(
+    generation: Int,
+    providerFailure: PressayProviderConnectFailure? = null,
+    grantTimedOut: Boolean = false
+  ) = synchronized(asrRace) {
     if (generation != connectionGeneration || connectionState == ConnectionState.CLOSED) return
     val online = networkState.isValidatedOnline()
     val failedProvider = PressayConnectionFailurePolicy.cooldownProvider(online, providerFailure, currentProvider)
@@ -2119,17 +2131,17 @@ class PressayVoiceClient(
       beginConnectionAttempt(failedProvider)
       return
     }
-    fail(serviceFailureMessage())
+    fail(serviceFailureMessage(), if (grantTimedOut || providerFailure == PressayProviderConnectFailure.Timeout) PressayVoiceOutcome.FailureKind.TIMEOUT else PressayVoiceOutcome.FailureKind.SERVICE)
   }
 
-  private fun failConnection() {
+  private fun failConnection(timedOut: Boolean = false) {
     when (PressayConnectionFailurePolicy.classify(networkState.isValidatedOnline())) {
       PressayConnectionFailureKind.NETWORK -> fail(
         nativeStrings.get(R.string.error_network_unavailable),
         PressayVoiceOutcome.FailureKind.NETWORK
       )
 
-      PressayConnectionFailureKind.SERVICE -> fail(serviceFailureMessage())
+      PressayConnectionFailureKind.SERVICE -> fail(serviceFailureMessage(), if (timedOut) PressayVoiceOutcome.FailureKind.TIMEOUT else PressayVoiceOutcome.FailureKind.SERVICE)
     }
   }
 
@@ -2467,7 +2479,17 @@ class PressayVoiceClient(
           fileTextChannelActive = true
           complete(JSONObject().put("refinedText", raw).put("wordCount", PressayWordCount.count(raw)).put("quality", "raw_recovery"))
         } else {
-          fail(if (error is PressayFileRecovery.Failure) nativeStrings.forAction(error.action, error.code) else serviceFailureMessage(), recovery = if (error is PressayFileRecovery.Failure) PressayNotificationRecovery.forAction(error.action) else PressayVoiceOutcome.Recovery.NONE, allowFile = false)
+          val rejection = error as? PressayFileRecovery.Failure
+          fail(
+            rejection?.let { nativeStrings.forAction(it.action, it.code) } ?: serviceFailureMessage(),
+            when (error) {
+              is PressayFileRecovery.Failure -> PressayVoiceOutcome.FailureKind.forAction(error.action)
+              is java.net.SocketTimeoutException -> PressayVoiceOutcome.FailureKind.TIMEOUT
+              else -> PressayVoiceOutcome.FailureKind.SERVICE
+            },
+            recovery = rejection?.action?.let(PressayNotificationRecovery::forAction) ?: PressayVoiceOutcome.Recovery.NONE,
+            allowFile = false
+          )
         }
       }
     }

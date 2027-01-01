@@ -8,6 +8,8 @@
  *
  * No `@ohos` imports here: this file is also loaded by the mobile vitest suite.
  */
+import type { ClientAction } from '../generated/PressayClientAction.generated';
+import { RUN_FAILURE_REASONS } from '../generated/PressayRunFailure.generated';
 import type { ClientAsrDiagnostics } from './VoiceRunPolicy';
 
 /** Product mode of a run (same values as ImeVoiceSession `RunMode`, kept local so this file stays @ohos-free). */
@@ -23,28 +25,19 @@ export type RunTerminalName =
   | 'run_empty'
   | 'run_failed';
 
-/** CLIENT_EVENT_FAILURE_REASON_SCHEMA. */
-export const RUN_FAILURE_REASONS = [
-  'microphone_unavailable',
-  'microphone_permission_denied',
-  'notification_permission_denied',
-  'capture_failed',
-  'audio_encoding_failed',
-  'network_unavailable',
-  'service_unavailable',
-  'quota_exhausted',
-  'authentication_failed',
-  'command_failed',
-  'refinement_failed',
-  'timeout',
-  'delivery_in_flight',
-  'clipboard_write_failed',
-  'history_write_failed',
-  'gesture_rejected',
-  'input_blocked',
-  'unknown',
-] as const;
+export { RUN_FAILURE_REASONS };
 export type RunFailureReason = (typeof RUN_FAILURE_REASONS)[number];
+
+/** Prefer a specific terminal cause over a generic service failure. */
+export function voiceFailureReason(
+  action: ClientAction | undefined,
+  timedOut: boolean,
+): RunFailureReason {
+  if (action === 'reauth') return 'authentication_failed';
+  if (action === 'wait_quota') return 'quota_exhausted';
+  if (timedOut) return 'timeout';
+  return action === 'fix_input' ? 'command_failed' : 'service_unavailable';
+}
 
 /**
  * HarmonyOS reports as the android platform (like the HarmonyOS host app, apps/mobile/src/services/api-client.ts);
@@ -139,7 +132,9 @@ export function runTerminalBody(input: RunTerminalInput): Record<string, unknown
   };
   if (input.pressedAt && input.pressedAt > 0)
     body.startKeyPressedAt = new Date(input.pressedAt).toISOString();
-  if (failed) body.reason = input.reason ?? 'unknown';
+  if (failed)
+    body.reason =
+      input.reason && RUN_FAILURE_REASONS.includes(input.reason) ? input.reason : 'unknown';
   if (
     input.dictationObservation &&
     input.name === 'run_editable_inserted' &&

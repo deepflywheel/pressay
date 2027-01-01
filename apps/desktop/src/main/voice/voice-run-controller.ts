@@ -189,12 +189,16 @@ function deliveryFailureReason(result: DeliveryResult): ClientEventFailureReason
   return 'unknown';
 }
 
-function productFailureReason(kind: VoiceFailureKind | undefined): ClientEventFailureReason {
+function productFailureReason(failure: VoiceFailure): ClientEventFailureReason {
+  const { kind, action, transportFailure, status } = failure;
+  if (action === 'reauth' || kind === 'unauthorized') return 'authentication_failed';
+  if (action === 'wait_quota' || kind === 'quota_exhausted') return 'quota_exhausted';
+  if (transportFailure === 'timeout' || status === 408 || status === 504) return 'timeout';
+  if (action === 'retry_later' || (status ?? 0) >= 500) return 'service_unavailable';
+  if (failure.reason) return failure.reason;
   if (kind === 'microphone_denied') return 'microphone_permission_denied';
   if (kind === 'microphone_busy' || kind === 'microphone_missing') return 'microphone_unavailable';
   if (kind === 'capture_failed' || kind === 'recording_failed') return 'capture_failed';
-  if (kind === 'quota_exhausted') return 'quota_exhausted';
-  if (kind === 'unauthorized') return 'authentication_failed';
   if (kind === 'connection_failed') return 'network_unavailable';
   if (kind === 'audio_encoding_failed') return 'audio_encoding_failed';
   if (kind === 'upstream_unavailable') return 'service_unavailable';
@@ -274,6 +278,7 @@ class VoiceRunController {
 
   /** File recovery failed due to inability to connect to the service: The subsequent "Service Unavailable" indicates a connection failure. */
   private fileNetworkFailureRunId: string | null = null;
+  private refineTimeoutRunId: string | null = null;
 
   /**
    * Authorization retry window for automatic file recovery: Until the real-time branch hard deadline.
@@ -837,6 +842,7 @@ class VoiceRunController {
     this.armingPreflightPassed = false;
     this.readyFeedbackRunId = null;
     this.armingFailure = null;
+    this.refineTimeoutRunId = null;
     this.stoppedAt = 0;
     this.stopPressAt = null;
     this.deliveryTiming = null;
@@ -1382,11 +1388,7 @@ class VoiceRunController {
         /** Original receipt for single slot delivery; returned in its original state only when not in use. */
         readonly issued: CreateSpeechRunResponse;
       }
-    | ({
-        readonly ok: false;
-        readonly status?: number;
-        readonly transportFailure?: 'timeout' | 'cancelled';
-      } & VoiceFailure)
+    | ({ readonly ok: false } & VoiceFailure)
   > {
     const trace = this.runTrace ?? undefined;
     const operationId = this.state.runId;
@@ -2101,6 +2103,7 @@ class VoiceRunController {
       return false;
     this.fail({
       message: 'Audio renderer stopped unexpectedly',
+      reason: 'capture_failed',
       retryable: true,
       kind: 'internal_error',
     });
@@ -2301,6 +2304,8 @@ class VoiceRunController {
       traceContext: this.runTrace,
     } as const;
     if (diagnostic.event === 'recovery_decision') {
+      if (diagnostic.action === 'fail' && diagnostic.reason === 'refine_timeout')
+        this.refineTimeoutRunId = runId;
       const metrics = this.asrDiagnostics.metrics.data;
       const parsed = RUN_DIAGNOSTICS_SCHEMA.shape.coverageReason.safeParse(diagnostic.reason);
       if (parsed.success && parsed.data) {
@@ -2468,14 +2473,20 @@ class VoiceRunController {
       'voice',
       `run=${runLabel(runId)} 失败 retryable=${String(retryable)} reason=${kind ?? diagnostic}`,
     );
-    this.fail({ message: diagnostic, retryable, ...(kind ? { kind } : {}) });
+    this.fail({
+      message: diagnostic,
+      retryable,
+      ...(kind ? { kind } : {}),
+      ...(this.refineTimeoutRunId === runId ? { reason: 'timeout' as const } : {}),
+    });
   }
 
   /**
    * The only outcome of failure. The messaging, telemetry categories, and client actions are all derived from the structured `kind` / `action` format.
    * No more reading text to infer meaning—text is for people to read, it changes with language, not with the state.
    */
-  fail({ message, retryable = true, kind, action }: VoiceFailure): void {
+  fail(failure: VoiceFailure): void {
+    const { message, retryable = true, kind, action } = failure;
     this.clearCaptureDeadline();
     /*
      * The settled runs no longer have any visible or audible traces (speech session recovery's reverse obligation).
@@ -2550,7 +2561,7 @@ class VoiceRunController {
         'run_failed',
         terminalRunId,
         terminalMode,
-        productFailureReason(kind),
+        productFailureReason(failure),
       );
     this.recoverySnapshot = null;
     if (preservedHistoryId) {
@@ -2981,6 +2992,7 @@ class VoiceRunController {
       if (stillCurrent())
         this.fail({
           message: 'selection exceeds rewrite contract',
+          reason: 'command_failed',
           retryable: false,
           kind: 'invalid_request',
         });
@@ -3049,6 +3061,9 @@ class VoiceRunController {
         message: `rewrite failed: ${result.code ?? String(result.status)}`,
         retryable: result.action === 'retry_later' || result.action === 'network',
         kind: commandFailureKind(result),
+        status: result.status,
+        ...(result.transportFailure ? { transportFailure: result.transportFailure } : {}),
+        ...(result.action === 'network' ? {} : { reason: 'command_failed' as const }),
         action: result.action,
       });
       return;
@@ -3405,6 +3420,7 @@ class VoiceRunController {
           'voice.mode': this.state.mode,
         },
       });
+      this.refineTimeoutRunId = runId;
       this.reportFailure(
         runId,
         'audio renderer did not settle within its stage budgets',
@@ -3640,6 +3656,10 @@ interface VoiceFailure {
   readonly retryable?: boolean;
   readonly kind?: VoiceFailureKind;
   readonly action?: ApiFailureAction;
+  /** More precise event context; never changes recovery, retries or user-facing copy. */
+  readonly reason?: ClientEventFailureReason;
+  readonly status?: number;
+  readonly transportFailure?: 'timeout' | 'cancelled';
 }
 
 /**

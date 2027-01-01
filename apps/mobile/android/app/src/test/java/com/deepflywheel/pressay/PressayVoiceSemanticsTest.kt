@@ -9,6 +9,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressayVoiceSemanticsTest {
+  @Test fun runFailuresKeepStructuredCausesAcrossVoiceAndRewrite() {
+    for (command in listOf(false, true)) {
+      fun reason(action: PressayClientAction, status: Int) =
+        PressayVoiceOutcome.FailureKind.forAction(action, status, command).reason.wireValue
+      assertEquals("authentication_failed", reason(PressayClientAction.REAUTH, 401))
+      assertEquals("quota_exhausted", reason(PressayClientAction.WAIT_QUOTA, 429))
+      assertEquals("timeout", reason(PressayClientAction.RETRY_LATER, 504))
+      assertEquals("service_unavailable", reason(PressayClientAction.RETRY_LATER, 503))
+      assertEquals("command_failed", reason(PressayClientAction.FIX_INPUT, 400))
+    }
+  }
+
   @Test fun rewriteRequiresTheOriginalSelectionAndCompleteEdges() {
     val all = PressayRewriteScope.ALL
     val paragraph = PressayRewriteScope.PARAGRAPH
