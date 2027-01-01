@@ -232,3 +232,71 @@ describe('票据兑换记录：PostgreSQL 跨实例语义', () => {
     expect(after.rows[0]!.redeemed_at).not.toBeNull();
   });
 });
+
+it('[speech-run-ticket.reserve-shared] serializes concurrent claims on two instances, separates files and fences stale issuers', async () => {
+  const userId = await createUser();
+  const first = createPostgresSpeechRunTicketLedger(() => database.pool);
+  const second = createPostgresSpeechRunTicketLedger(() => database.pool);
+  const request = { userId, file: false, scope: 'session-a' };
+  const [a, b] = await Promise.all([first.reserve(request), second.reserve(request)]);
+  expect([a.kind, b.kind].sort()).toEqual(['reserved', 'wait']);
+  const lease = a.kind === 'reserved' ? a : b;
+  if (lease.kind !== 'reserved') throw Error('Missing lease');
+  const expiresAt = Date.now() + 120000;
+  const credential = { id: 'grant-a', scope: request.scope, sealed: 'opaque', expiresAt };
+  await first.record({
+    reservation: lease.reservation,
+    userId,
+    ticket: 'primary',
+    credentialSingleUse: false,
+    grantId: credential.id,
+    credential,
+    expiresAt,
+  });
+  expect(await second.preparedUntil(userId, request.scope)).toBe(expiresAt);
+  const claims = await Promise.all(Array.from({ length: 10 }, () => second.reserve(request)));
+  expect(claims.filter((c) => c.kind === 'limited')).toHaveLength(3);
+  for (const claim of claims)
+    if (claim.kind === 'reserved') expect(claim.credential).toEqual(credential);
+  expect(await first.countLive(userId)).toBe(1);
+  const file = await first.reserve({ userId, file: true });
+  if (file.kind !== 'reserved') throw Error('File capacity incorrectly blocked');
+  await first.release(file.reservation);
+  await expect(
+    second.record({
+      reservation: file.reservation,
+      file: true,
+      userId,
+      ticket: 'late',
+      credentialSingleUse: true,
+      expiresAt,
+    }),
+  ).rejects.toThrow('expired');
+  expect(await first.isRedeemable('late')).toBe(false);
+});
+
+it('[speech-run-ticket.handshake-budget] shares burst and active limits across instances without burning rejected tickets', async () => {
+  const userId = await createUser();
+  const first = createPostgresSpeechRunTicketLedger(() => database.pool);
+  const second = createPostgresSpeechRunTicketLedger(() => database.pool);
+  const budget = { userId, root: 'r', instanceAvailable: () => true };
+  for (let i = 0; i < 13; i++)
+    await first.record({
+      ticket: 'active-' + i,
+      userId,
+      credentialSingleUse: true,
+      expiresAt: Date.now() + 60000,
+    });
+  for (let i = 0; i < 4; i++)
+    expect(await first.redeem('active-' + i, { ...budget, root: String(i) })).toBe(true);
+  await expect(second.redeem('active-4', budget)).rejects.toMatchObject({ resource: 'active' });
+  await first.close('active-1');
+  for (let i = 4; i < 12; i++) expect(await second.redeem('active-' + i, budget)).toBe(true);
+  await expect(first.redeem('active-12', budget)).rejects.toMatchObject({ resource: 'account' });
+  expect(await second.isRedeemable('active-12')).toBe(true);
+  await database.pool.query(
+    "UPDATE speech_run_tickets SET budget_until=budget_until-interval '1 second' WHERE user_id=$1",
+    [userId],
+  );
+  expect(await first.redeem('active-12', budget)).toBe(true);
+});

@@ -55,7 +55,12 @@ export class PreparedSpeechGrants {
     }
   }
 
-  async take(userId: string, session: string, provider: string): Promise<PreparedGrant | null> {
+  async take(
+    userId: string,
+    session: string,
+    provider: string,
+    minimumMs = MIN_CLAIM_LIFETIME_MS,
+  ): Promise<PreparedGrant | null> {
     const slot = this.slots.get(userId);
     if (!slot || slot.session !== session || slot.provider !== provider) return null;
     const prepared = await slot.preparation.catch(() => null);
@@ -63,7 +68,7 @@ export class PreparedSpeechGrants {
     this.slots.delete(userId);
     return prepared &&
       prepared.grant.provider === provider &&
-      Date.parse(prepared.grant.expiresAt) - Date.now() >= MIN_CLAIM_LIFETIME_MS
+      Date.parse(prepared.grant.expiresAt) - Date.now() >= minimumMs
       ? prepared
       : null;
   }

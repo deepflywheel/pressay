@@ -1,3 +1,4 @@
+import { nextAdmission, admit, RESERVATION_MS } from '../../src/data-access/speech-admission.js';
 import type {
   SpeechRunTicketLedger,
   SpeechRunTicketRecord,
@@ -32,7 +33,12 @@ export function createMemorySpeechRunTicketLedger(
 ): SpeechRunTicketLedger {
   const rows = new Map<
     string,
-    SpeechRunTicketRecord & { redeemed: boolean; superseded: boolean }
+    SpeechRunTicketRecord & {
+      redeemed: boolean;
+      superseded: boolean;
+      budgetUntil?: number;
+      activeRoot?: string;
+    }
   >();
   const live = (row: { expiresAt: number }): boolean => row.expiresAt > now();
   const costly = (row: { redeemed: boolean; credentialSingleUse: boolean }): boolean =>
@@ -47,7 +53,63 @@ export function createMemorySpeechRunTicketLedger(
         !row.superseded,
     );
   return {
+    async preparedUntil(userId, scope) {
+      return (
+        Math.max(
+          0,
+          ...[...rows.values()]
+            .filter((r) => r.userId === userId && r.credential?.scope === scope && live(r))
+            .map((r) => r.expiresAt),
+        ) || null
+      );
+    },
+    async reserve(request) {
+      const active = [...rows.values()].filter(
+        (r) => r.userId === request.userId && live(r) && !r.superseded && costly(r),
+      );
+      const result = admit(
+        request,
+        active.map((r) => ({
+          id: r.grantId ?? r.ticket,
+          file: r.file ?? false,
+          pending: !r.redeemed,
+          expiresAt: r.expiresAt,
+          scope: r.credential?.scope ?? null,
+          sealed: r.credential?.sealed || null,
+        })),
+        now(),
+      );
+      if (result.kind === 'reserved') {
+        const expiresAt = now() + RESERVATION_MS;
+        rows.set(result.reservation, {
+          ticket: result.reservation,
+          userId: request.userId,
+          file: request.file,
+          credentialSingleUse: true,
+          redeemed: false,
+          superseded: false,
+          expiresAt,
+          ...(result.credential
+            ? { grantId: result.credential.id }
+            : request.scope
+              ? {
+                  credential: {
+                    id: result.reservation,
+                    scope: request.scope,
+                    sealed: '',
+                    expiresAt,
+                  },
+                }
+              : {}),
+        });
+      }
+      return result;
+    },
+    async release(id) {
+      rows.delete(id);
+    },
     async record(input) {
+      if (input.reservation) rows.delete(input.reservation);
       if (
         input.continuationFrom &&
         [...rows.values()].some((row) => row.continuationFrom === input.continuationFrom)
@@ -59,9 +121,14 @@ export function createMemorySpeechRunTicketLedger(
       rows.set(input.ticket, { ...input, redeemed: false, superseded: false });
     },
     async countLive(userId) {
-      return [...rows.values()].filter(
-        (row) => row.userId === userId && live(row) && !row.superseded && costly(row),
-      ).length;
+      return new Set(
+        [...rows.values()]
+          .filter(
+            (row) =>
+              !row.file && row.userId === userId && live(row) && !row.superseded && costly(row),
+          )
+          .map((r) => r.grantId ?? r.ticket),
+      ).size;
     },
     async countSuperseded(userId) {
       return [...rows.values()].filter(
@@ -83,9 +150,24 @@ export function createMemorySpeechRunTicketLedger(
       const row = rows.get(ticket);
       return row !== undefined && !row.redeemed && live(row);
     },
-    async redeem(ticket) {
+    async close(ticket) {
+      const row = rows.get(ticket);
+      if (row) delete row.activeRoot;
+    },
+    async redeem(ticket, budget) {
       const row = rows.get(ticket);
       if (!row || row.redeemed || !live(row)) return false;
+      if (budget) {
+        const account = [...rows.values()].filter((r) => r.userId === budget.userId);
+        row.budgetUntil = nextAdmission(
+          now(),
+          Math.max(0, ...account.map((r) => r.budgetUntil ?? 0)),
+          new Set(account.map((r) => r.activeRoot).filter((root) => root && root !== budget.root))
+            .size,
+          budget,
+        );
+        row.activeRoot = budget.root;
+      }
       row.redeemed = true;
       return true;
     },

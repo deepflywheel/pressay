@@ -994,7 +994,8 @@ export class AudioChannel {
       }
       if (this.closed || !this.reconnecting) return;
       if (!result.ticket) {
-        if (result.retryable) this.scheduleReconnect();
+        if ('recoverLocally' in result) this.giveUpReconnect();
+        else if (result.retryable) this.scheduleReconnect();
         // Not retryable: The main process has completed the corresponding failure handling and requires cancellation of the audio capture. Only cleanup is performed here; no second failure will be reported.
         else this.dispose();
         return;

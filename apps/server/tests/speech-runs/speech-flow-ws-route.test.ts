@@ -455,7 +455,7 @@ describe('voice flow WebSocket 握手', () => {
     await app.close();
   });
 
-  it('[speech.run-creation-skips-session-budget] 预热换票不消耗 120/min 的真实 voice session 创建预算', async () => {
+  it('[speech.run-creation-skips-session-budget] 预热换票不消耗 1a burst of 12 的真实 voice session 创建预算', async () => {
     issuePressaySpeechGrantMock.mockResolvedValue({
       version: 1,
       provider: 'soniox',
@@ -702,7 +702,7 @@ describe('voice flow WebSocket 握手', () => {
       if (typeof address !== 'object' || address === null) throw new Error('无监听地址');
 
       const redeem = async (index: number, expectMessage: boolean): Promise<unknown> => {
-        // The global budget is 120/min, while the per-account budget is 20/min: You need to switch accounts to reach the global boundary.
+        // The global budget is 1a burst of 12, while the per-account budget is a burst of 12: You need to switch accounts to reach the global boundary.
         // Otherwise, it will be blocked for each account—this is the shape of the fix where "one account cannot block everyone".
         redeemUserId = `redeem-user-${index}`;
         const issued = await app.inject({
@@ -792,10 +792,10 @@ describe('voice flow WebSocket 握手', () => {
         });
       };
 
-      // Fill the account's 20-channel budget per minute. The unredeemed limit is 8, so create in batches and redeem one by one.
+      // Fill the account's 12 immediate starts. The unredeemed limit is 8, so create in batches and redeem one by one.
       let redeemed = 0;
-      for (let batch = 0; redeemed < 20; batch += 1) {
-        const size = Math.min(8, 20 - redeemed);
+      for (let batch = 0; redeemed < 12; batch += 1) {
+        const size = Math.min(8, 12 - redeemed);
         const runs = [];
         for (let index = 0; index < size; index += 1) {
           runs.push(await create(`preserve-${batch}-${index}`));
@@ -1026,7 +1026,7 @@ describe('voice flow WebSocket 握手', () => {
           socket.on('error', reject);
         });
 
-      // Redeemed tickets (such as those obtained from access logs) are replayed repeatedly: 20 times per minute per account, with no budget deduction at all.
+      // Redeemed tickets (such as those obtained from access logs) are replayed repeatedly: more than the burst capacity, with no budget deduction at all.
       const used = await issue('used');
 
       expect(await reply(used)).toBe('ready:');
@@ -1079,3 +1079,76 @@ describe('voice flow WebSocket 握手', () => {
     await app.close();
   });
 });
+
+it.each([2, 3, 5, 10])(
+  '[speech.continuous-dictation] sustains one hour at %is intervals with fresh tickets and bounded keys',
+  async (seconds) => {
+    const { resetServerEnvForTests } = await import('../../src/config/env.js');
+    vi.stubEnv('PRESSAY_ASR_1_PROVIDER', 'bailian');
+    vi.stubEnv('PRESSAY_ASR_1_MODEL', 'qwen-audio-3.0-asr-flash-streaming');
+    vi.stubEnv('PRESSAY_ASR_1_API_KEY', 'test-only');
+    resetServerEnvForTests();
+    resolveCandidatesMock.mockResolvedValue(['bailian']);
+    let count = 0;
+    issuePressaySpeechGrantMock.mockImplementation(async () => ({
+      version: 1,
+      provider: 'bailian',
+      model: 'qwen-audio-3.0-asr-flash-streaming',
+      region: 'cn',
+      credentialSecret: String(++count).padStart(32, 'b'),
+      websocketUrl: 'wss://dashscope.aliyuncs.com/api-ws/v1/inference',
+      expiresAt: new Date(Date.now() + 120000).toISOString(),
+      maxSessionSeconds: SPEECH_FLOW_PROVIDER_SESSION_MAX_MS / 1000,
+    }));
+    let token = 'session-a';
+    requireSessionMock.mockImplementation(
+      async (request: { authUser?: unknown; authToken?: string }) => {
+        request.authUser = user;
+        request.authToken = token;
+      },
+    );
+    const app = Fastify({ logger: false });
+    registerSpeechRunRoutes(app);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.now();
+    const seen = new Set<string>();
+    const issue = async (index: number) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/speech/runs',
+        payload: { requestId: 'continuous-' + index },
+      });
+      expect(response.statusCode).toBe(200);
+      const { ticket, providerGrant } = response.json();
+      expect(seen.has(ticket)).toBe(false);
+      seen.add(ticket);
+      expect(Date.parse(providerGrant.expiresAt) - Date.now()).toBeGreaterThanOrEqual(30000);
+      expect(
+        await ticketLedger.redeem(ticket, {
+          userId: user.id,
+          root: String(index),
+          instanceAvailable: () => true,
+        }),
+      ).toBe(true);
+      await ticketLedger.close(ticket);
+      return providerGrant.credentialSecret;
+    };
+    try {
+      let last = '';
+      for (let t = 0; t < 3600; t += seconds) {
+        vi.setSystemTime(start + t * 1000);
+        if (t % 60 === 0) await ticketLedger.sweep();
+        last = await issue(t);
+      }
+      expect(count).toBe(Math.ceil(3600 / ((Math.floor(90 / seconds) + 1) * seconds)));
+      token = 'session-b';
+      expect(await issue(3600)).not.toBe(last);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      resetServerEnvForTests();
+      await app.close();
+    }
+  },
+  30000,
+);

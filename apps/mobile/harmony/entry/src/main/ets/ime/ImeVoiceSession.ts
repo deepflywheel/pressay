@@ -1744,6 +1744,7 @@ export class ImeVoiceSession {
     const outcome = await this.requestTicket(auth.accessToken, util.generateRandomUUID(false));
     if (stale()) return;
     if (outcome.kind !== 'ok') {
+      if (outcome.kind === 'http' && outcome.code === 'rate_limited') return this.giveUpReconnect();
       if (reconnectRetryable(grantOutcomeOf(outcome))) return this.reconnectAttemptFailed();
       if (outcome.kind === 'http') return this.rejectReplacement(outcome);
       return this.fail(STREAM_LOST_MESSAGE, 'error', 'service_unavailable', false);

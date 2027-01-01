@@ -473,7 +473,7 @@ describe('stream continuity mirrors contracts speech-continuity.ts', () => {
   it('only transport failures and retry-later answers are retried', () => {
     expect(reconnectRetryable({ kind: 'network' })).toBe(true);
     expect(reconnectRetryable({ kind: 'timeout' })).toBe(true);
-    expect(reconnectRetryable({ kind: 'http', status: 429, code: 'rate_limited' })).toBe(true);
+    expect(reconnectRetryable({ kind: 'http', status: 429, code: 'rate_limited' })).toBe(false);
     expect(reconnectRetryable({ kind: 'http', status: 503, code: 'upstream_unavailable' })).toBe(
       true,
     );

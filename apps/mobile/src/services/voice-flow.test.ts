@@ -1257,6 +1257,20 @@ describe('口述接续', () => {
     }
   });
 
+  it('preserves the local transcript without another grant after throttling', async () => {
+    const run = makeRun();
+    await run.start();
+    const first = await readySocket();
+    mocks.audioListener?.({ base64: FRAME });
+    mocks.handlers[0]!.onFinal?.({ text: '第一句。', language: 'zh' });
+    mocks.createVoiceRun.mockRejectedValueOnce(new ApiError('busy', 429, 'rate_limited'));
+    first.close();
+    first.onclose?.();
+    await run.stop();
+    await expect(run.result).resolves.toMatchObject({ refinedText: '第一句。' });
+    expect(mocks.createVoiceRun).toHaveBeenCalledTimes(2);
+  });
+
   it('换票遇业务拒绝不接续，当场按对应失败收口', async () => {
     const run = makeRun();
     await run.start();

@@ -1,3 +1,9 @@
+import { bindGrant, grantScope, recoverGrant, reserveTicket } from './reusable-grants.js';
+import {
+  SpeechCapacityExceeded,
+  REUSE_MARGIN_MS,
+  type Admission,
+} from '../../data-access/speech-admission.js';
 import { FileResponseTransport } from './file-response-transport.js';
 import { accountPrivateKey } from '../../data-access/context-key.repository.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -144,19 +150,6 @@ interface IssuedRun {
 }
 
 /**
- * The maximum number of credentials that can be held by each account without incurring additional costs.
- *
- * Each token corresponds to a credential that has been issued to the provider and can be directly used by the client—that is, an action that has already taken place.
- * But Pressay side still doesn't have any cost-based settlement basis. The upper limit also blocks two things: how much can a single account create out of thin air.
- * Unmeasured costs, and how much the exchange records and frozen full text can be sustained. 8 is much higher than the actual client's warm-up concurrency (at most one or two at a time).
- *
- * What is billed are credentials, not tickets: Discarding tickets does not mean that credentials can no longer be billed. The provider does not enforce single-time billing.
- * The quota is valid until the credentials expire; otherwise, "exchanging one for another" will result in no upper limit on the number of credentials held simultaneously.
- * Number of issued exchange records across instances; number of issued records in transit only within this instance. Concurrent issuance across multiple instances may result in several copies being generated momentarily.
- */
-const MAX_LIVE_CREDENTIALS_PER_USER = 8;
-
-/**
  * A single account is being replaced with a new, preheated account, but there may still be a cost associated with the upper limit of credentials.
  *
  * Preheating no longer requires returning old tickets: The fact that a ticket has not been exchanged does not mean that the provider's credentials in it have not been used. Returning the ticket may result in the disposal of invalid credentials.
@@ -165,15 +158,6 @@ const MAX_LIVE_CREDENTIALS_PER_USER = 8;
  * Only reject preheating when exceeding the limit, and proceed with cold issuance as orally instructed.
  */
 const MAX_SUPERSEDED_CREDENTIALS_PER_USER = 8;
-
-/**
- * The number of real-time channels that can be exchanged per minute for a single account. A global limit of 120/min is set as a capacity limit, aimed at preventing one account from overwhelming the system.
- *
- * It also represents the upper bound on the issuance rate: the unexchanged capacity is constrained by the upper limit of 8. To continue issuing, it is necessary to exchange some of the capacity first.
- * And the exchange must pass through this bucket. Therefore, there is no need for a third "issuing rate" limit—that will always be blocked by these two.
- * A rule that cannot be tested.
- */
-const SPEECH_SESSIONS_PER_MINUTE_PER_USER = 20;
 
 /**
  * Idempotent Key → The run created in this instance.
@@ -200,17 +184,9 @@ const fileTextByTicket = new Map<
 >();
 /** Concurrent capacity guardian within tasks; entrance WAF separately limits WebSocket handshake rate. */
 const speechSessionCreationLimiter = createSpeechSessionRateLimiter();
-/**
- * Real-time channel budget for each account.
- *
- * The global limiter does not use bucketing, so if any one account reaches a rate of 120/min, all other users' requests will be rejected.
- * A path of mutual refusal to serve, where each account bucket is evaluated individually, and the global bucket degenerates to its true capacity limit.
- */
-const speechSessionUserLimiter = createKeyedRateLimiter({
-  maxPerMinute: SPEECH_SESSIONS_PER_MINUTE_PER_USER,
-});
+const fileSessionCreationLimiter = createSpeechSessionRateLimiter();
 const exhaustedTicketLimiter = createKeyedRateLimiter({
-  maxPerMinute: SPEECH_SESSIONS_PER_MINUTE_PER_USER,
+  maxPerMinute: 20,
 });
 
 interface HandshakeSocket {
@@ -242,15 +218,6 @@ function rejectHandshake(socket: HandshakeSocket, message: SpeechFlowServerMessa
     logServerEvent('error', { eventName: 'voice.handshake.reject_send_failed', error });
     close();
   }
-}
-
-function rejectIfSpeechSessionRateLimited(socket: HandshakeSocket, userId: string): boolean {
-  // First check individual accounts, then the overall budget: Conversely, if one account exceeds the overall budget, it will still reject all requests.
-  const userLimit = speechSessionUserLimiter.consume(userId);
-  const allowed = userLimit.allowed && speechSessionCreationLimiter.consume().allowed;
-  if (allowed) return false;
-  rejectUnavailable(socket);
-  return true;
 }
 
 /**
@@ -381,9 +348,10 @@ export function __resetSpeechRunStateForTests(): void {
   fileTextByTicket.clear();
   inflightByIdempotencyKey.clear();
   inflightByWarmHolder.clear();
-  pendingCredentialsByUser.clear();
+
   speechSessionCreationLimiter.reset();
-  speechSessionUserLimiter.reset();
+  fileSessionCreationLimiter.reset();
+
   exhaustedTicketLimiter.reset();
 }
 
@@ -415,7 +383,13 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
             supportedProviderIds: parsed.body.supportedProviderIds,
           });
           const directProvider = SPEECH_PROVIDER_SCHEMA.safeParse(provider);
-          if (directProvider.success && !sharedGrantConfig(directProvider.data)) {
+          const scope = grantScope(user.id, hashToken(request.authToken!), provider);
+          const existing = scope
+            ? await speechRunTicketLedger().preparedUntil(user.id, scope)
+            : null;
+          if (existing && existing - Date.now() >= REUSE_MARGIN_MS) {
+            expiresAt = new Date(existing).toISOString();
+          } else if (directProvider.success && !sharedGrantConfig(directProvider.data)) {
             expiresAt = await preparedGrants.prepare(
               user.id,
               hashToken(request.authToken!),
@@ -531,7 +505,7 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
             parsed.body.avoidProviderId ?? null,
           ])
         : null;
-      // The old call maintains idempotence within the account; idle warm-up must also isolate the issuance of sessions and holders.
+      // Scope replay to the authenticated session even for clients predating quota continuations.
       const idempotencyKey = parsed.body.fileTaskId
         ? JSON.stringify([
             user.id,
@@ -564,7 +538,12 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
                   'realtime-quota',
                   parsed.body.requestId,
                 ])
-              : `${user.id}:${parsed.body.requestId}`;
+              : JSON.stringify([
+                  user.id,
+                  hashToken(request.authToken!),
+                  'legacy',
+                  parsed.body.requestId,
+                ]);
       // Replay before quota and strategy determination: This capability has already been issued this time, and retrying should not be rejudged.
       let replay: CreateSpeechRunResponse | null;
       try {
@@ -609,9 +588,6 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
 
 const inflightByIdempotencyKey = new Map<string, Promise<ServiceResult<CreateSpeechRunResponse>>>();
 const inflightByWarmHolder = new Map<string, Promise<ServiceResult<CreateSpeechRunResponse>>>();
-// Providers also occupy resources during the await period, to prevent concurrent access by different holders from exceeding the account limit.
-const pendingCredentialsByUser = new Map<string, number>();
-
 async function createRun(
   user: UserAccount,
   sessionToken: string,
@@ -621,21 +597,30 @@ async function createRun(
   quotaBackupEnabled: boolean,
   segmented: boolean,
 ): Promise<ServiceResult<CreateSpeechRunResponse>> {
-  let reserved = false;
+  let claim: Extract<Admission, { kind: 'reserved' }> | undefined;
+  let scope: string | undefined;
   let runId: string = randomUUID();
   const sessionTokenHash = hashToken(sessionToken);
   const ledger = speechRunTicketLedger();
-  /** First, occupy the existing in-transit quotas, then read the number of already issued ones. During database reading, concurrent requests from the same account can also be seen and compared with each other. */
-  const reserve = async (): Promise<boolean> => {
-    pendingCredentialsByUser.set(user.id, (pendingCredentialsByUser.get(user.id) ?? 0) + 1);
-    reserved = true;
-    const live = (await ledger.countLive(user.id)) + (pendingCredentialsByUser.get(user.id) ?? 0);
-    if (live <= MAX_LIVE_CREDENTIALS_PER_USER) return true;
-    logServerEvent('warn', {
-      eventName: 'voice.grant.live_credential_limit',
-      attrs: { live: live - 1 },
+  const reserve = async (file: boolean) => {
+    const admission = await reserveTicket(ledger, {
+      userId: user.id,
+      file,
+      ...(scope ? { scope } : {}),
     });
-    return false;
+    if (admission.kind === 'wait')
+      return failure('upstream_unavailable', '语音服务暂时不可用，请重试');
+    if (admission.kind === 'limited') {
+      logServerEvent('warn', {
+        eventName: 'voice.grant.live_credential_limit',
+        attrs: { reason: admission.resource },
+      });
+      return failure('rate_limited', '有过多进行中的语音会话，请稍后再试', {
+        retryAfterSeconds: admission.retryAfterSeconds,
+      });
+    }
+    claim = admission;
+    return null;
   };
   const issue = async (
     claims: TicketClaims,
@@ -645,7 +630,15 @@ async function createRun(
     fileText?: string,
   ): Promise<ServiceResult<CreateSpeechRunResponse>> => {
     const ticket = sealPayload(TICKET_PURPOSE, claims);
+    if (!claim) throw new Error('Missing speech reservation');
+    const bound =
+      scope && providerGrant && !claim.credential ? bindGrant(scope, providerGrant) : undefined;
+    const grantId = claim.credential?.id ?? bound?.id;
     await ledger.record({
+      reservation: claim.reservation,
+      file: !!claims.file,
+      ...(grantId ? { grantId } : {}),
+      ...(bound ? { credential: bound } : {}),
       ticket,
       userId: user.id,
       expiresAt: claims.expiresAt,
@@ -657,6 +650,7 @@ async function createRun(
       ...(body.continuationTicket ? { continuationFrom: body.continuationTicket } : {}),
       ...(claims.realtime ? { retainUntil: claims.realtime.continuationUntil } : {}),
     });
+    claim = undefined;
     if (fileText !== undefined) {
       fileTextByTicket.set(ticket, {
         text: fileText,
@@ -685,11 +679,8 @@ async function createRun(
   };
   try {
     if (body.fileTaskId) {
-      if (!(await reserve())) {
-        return failure('rate_limited', '有过多进行中的语音会话，请稍后再试', {
-          retryAfterSeconds: 60,
-        });
-      }
+      const rejected = await reserve(true);
+      if (rejected) return rejected;
       if (!quotaBackupEnabled && !(await hasQuotaRemaining(user)))
         return failure('quota_exhausted', '本周额度已用完');
       const task = await speechFileService.status(user.id, body.fileTaskId);
@@ -701,7 +692,7 @@ async function createRun(
       ) {
         return failure('conflict', '文件转录结果尚未就绪或已清理');
       }
-      // The file ticket does not hold ASR credentials, but still occupies a slot, preventing unlimited freezing of the full text.
+      // File slots bound retained transcripts independently of realtime credentials.
       return await issue(
         {
           runId,
@@ -797,14 +788,19 @@ async function createRun(
         await ledger.supersede(user.id, warmSlot);
       }
     }
-    // Expired records do not count towards quotas; valid old grants are not released upon renewal.
-    if (!(await reserve())) {
-      return failure('rate_limited', '有过多进行中的语音会话，请稍后再试', {
-        retryAfterSeconds: 60,
-      });
-    }
+    // Legacy warm slots have their own replacement budget. Never share a key
+    // with them or retry a failed provider by recycling the rejected credential.
+    if (
+      !warmSlot &&
+      candidates[0] !== body.avoidProviderId &&
+      candidates[0] !== body.fallbackFromProviderId
+    )
+      scope = grantScope(user.id, sessionTokenHash, candidates[0]);
+    const rejected = await reserve(false);
+    if (rejected) return rejected;
     if (!realtime && !(await hasQuotaRemaining(user)))
       return failure('quota_exhausted', '本周额度已用完');
+    const reused = claim?.credential ? recoverGrant(claim.credential) : null;
     const grantStartedAt = performance.now();
     const firstProvider = SPEECH_PROVIDER_SCHEMA.safeParse(candidates[0]);
     const pool = firstProvider.success ? sharedGrantConfig(firstProvider.data) : null;
@@ -813,16 +809,32 @@ async function createRun(
       !body.continuationTicket &&
       !body.avoidProviderId &&
       !body.fallbackFromProviderId;
-    const shared = pool && normalRun ? await takeSharedGrant(pool) : null;
+    const shared =
+      !reused && pool && normalRun
+        ? await takeSharedGrant(
+            scope
+              ? {
+                  ...pool,
+                  minRemainingSeconds: Math.max(pool.minRemainingSeconds, REUSE_MARGIN_MS / 1000),
+                }
+              : pool,
+          )
+        : null;
     const prepared =
-      !pool && realtime && normalRun
-        ? await preparedGrants.take(user.id, sessionTokenHash, candidates[0]!)
+      !reused && !pool && realtime && normalRun
+        ? await preparedGrants.take(
+            user.id,
+            sessionTokenHash,
+            candidates[0]!,
+            scope ? REUSE_MARGIN_MS : undefined,
+          )
         : null;
     if (prepared && realtime) {
       runId = prepared.runId;
       realtime = { ...realtime, rootRunId: runId };
     }
     const providerGrant =
+      reused ??
       shared?.grant ??
       prepared?.grant ??
       (await issuePressaySpeechGrant({
@@ -835,7 +847,13 @@ async function createRun(
       traceContext,
       durationMs: performance.now() - grantStartedAt,
       attrs: {
-        'voice.ticket_source': shared ? 'shared_pool' : prepared ? 'server_prepared' : 'online',
+        'voice.ticket_source': reused
+          ? 'session_reuse'
+          : shared
+            ? 'shared_pool'
+            : prepared
+              ? 'server_prepared'
+              : 'online',
         ...(shared ? { speech_client_reference_id: shared.reference, run_id: runId } : {}),
       },
     });
@@ -866,11 +884,10 @@ async function createRun(
     logServerEvent('error', { eventName: 'voice.grant.failed', error });
     return failure('upstream_unavailable', '语音服务暂时不可用，请重试');
   } finally {
-    if (reserved) {
-      const pending = (pendingCredentialsByUser.get(user.id) ?? 1) - 1;
-      if (pending > 0) pendingCredentialsByUser.set(user.id, pending);
-      else pendingCredentialsByUser.delete(user.id);
-    }
+    if (claim)
+      await ledger
+        .release(claim.reservation)
+        .catch(() => logServerEvent('warn', { eventName: 'voice.grant.release_failed' }));
   }
 }
 
@@ -972,21 +989,43 @@ async function admitHandshake(
   const session = await issuingSessionState(claims);
   if (session === 'unknown') return rejectUnavailable(socket);
   if (session === 'revoked') return rejectRevokedSession(socket);
-  // Pre-warming ticket exchange is not a session; only the one-time ticket can be truly exchanged into a SpeechFlowSession
-  // Consume creation budget to avoid idle refresh and wasting real-time capacity.
-  //
-  // Throttling judgment comes before redemption: Redemption is destructive, and the handshake subject to throttling has already conveniently burned the user's preheated data.
-  // Run, so "retry later" requires re-signing the provider credentials. Perform the cheaper and non-destroying check first.
-  if (rejectIfSpeechSessionRateLimited(socket, claims.userId)) return null;
-  // Exchange is invalid: Any ticket issued by any instance can be exchanged at any instance. There is only one successful exchange for all instances combined.
+  // Realtime admission and redemption share one account transaction. File recovery
+  // has its own capacity so an overloaded realtime path cannot starve it.
+  if (claims.file && !fileSessionCreationLimiter.consume().allowed)
+    return rejectUnavailable(socket);
   let redeemed: boolean;
   try {
-    redeemed = await ledger.redeem(ticket!);
+    redeemed = await ledger.redeem(
+      ticket!,
+      claims.file
+        ? undefined
+        : {
+            userId: claims.userId,
+            root: claims.realtime?.rootRunId ?? claims.runId,
+            instanceAvailable: () => speechSessionCreationLimiter.consume().allowed,
+          },
+    );
   } catch (error) {
+    if (error instanceof SpeechCapacityExceeded) {
+      logServerEvent('warn', {
+        eventName: 'voice.handshake.capacity',
+        attrs: { reason: error.resource },
+      });
+      return rejectUnavailable(socket);
+    }
     logServerEvent('error', { eventName: 'voice.handshake.ticket_redeem_failed', error });
     return rejectUnavailable(socket);
   }
   if (!redeemed) return rejectInvalidTicket(socket);
+  if (!claims.file && 'once' in socket) {
+    const ws = socket as WebSocket;
+    const release = () =>
+      void ledger
+        .close(ticket!)
+        .catch(() => logServerEvent('warn', { eventName: 'voice.handshake.close_failed' }));
+    if (ws.readyState >= ws.CLOSING) release();
+    else ws.once('close', release);
+  }
   let fileInput: RunEntry['fileInput'];
   if (claims.file) {
     // Confirmed that the full text is within this instance; after successful redemption, it will be removed and no longer stored in memory.

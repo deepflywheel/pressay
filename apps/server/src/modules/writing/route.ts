@@ -48,7 +48,7 @@ const commandRuns = new Map<string, RewriteRun>();
  *
  * The rate has no perception of real usage: only a human confirmation counts as a rewrite. The concurrency limit is aimed at minimizing immediate costs.
  */
-const COMMANDS_PER_MINUTE_PER_USER = 20;
+const COMMANDS_PER_MINUTE_PER_USER = 60;
 const MAX_CONCURRENT_COMMANDS_PER_USER = 3;
 
 const commandLimiter = createKeyedRateLimiter({ maxPerMinute: COMMANDS_PER_MINUTE_PER_USER });

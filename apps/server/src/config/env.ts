@@ -112,6 +112,7 @@ const envSchema = z.object({
   DF_MAIL_IDEMPOTENCY_DATABASE_URL: z.string().min(1).optional(),
   /** Provider has a single timeout; Pressay uses it to calculate the crash handling for OTP delivery and claim. */
   DF_MAIL_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(10_000),
+  DF_SPEECH_BAILIAN_REUSE_PERCENT: z.coerce.number().int().min(0).max(100).default(100),
   DF_SPEECH_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   /** Private storage bucket for feedback recordings; feedback is still available when absent, but recordings are not accepted. */
   DF_FEEDBACK_AUDIO_BUCKET: z.preprocess(

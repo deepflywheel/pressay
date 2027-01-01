@@ -76,6 +76,23 @@ describe('文本通道接续', () => {
     expect(voiceChannelWarmSlot.claim).not.toHaveBeenCalled();
   });
 
+  it('hands a throttled continuation back to local recovery without retrying', async () => {
+    controller.state = activeState();
+    apiClient.createVoiceRun.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      code: 'rate_limited',
+      action: 'retry_later',
+      message: 'busy',
+    } as never);
+    expect(await voiceRunController.reconnectChannel('run-current')).toEqual({
+      ticket: null,
+      retryable: false,
+      recoverLocally: true,
+    });
+    expectNoNotice();
+  });
+
   it('网络类换票失败只告诉渲染层可重试，run 照常进行；鉴权拒绝由主进程当场收口', async () => {
     controller.state = activeState();
     apiClient.createVoiceRun.mockResolvedValueOnce({
