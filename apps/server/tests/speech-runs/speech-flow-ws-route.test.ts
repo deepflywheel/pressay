@@ -1084,6 +1084,7 @@ it.each([2, 3, 5, 10])(
   '[speech.continuous-dictation] sustains one hour at %is intervals with fresh tickets and bounded keys',
   async (seconds) => {
     const { resetServerEnvForTests } = await import('../../src/config/env.js');
+    vi.stubEnv('PRESSAY_SPEECH_BAILIAN_REUSE_PERCENT', '100');
     vi.stubEnv('PRESSAY_ASR_1_PROVIDER', 'bailian');
     vi.stubEnv('PRESSAY_ASR_1_MODEL', 'qwen-audio-3.0-asr-flash-streaming');
     vi.stubEnv('PRESSAY_ASR_1_API_KEY', 'test-only');
@@ -1142,7 +1143,17 @@ it.each([2, 3, 5, 10])(
       }
       expect(count).toBe(Math.ceil(3600 / ((Math.floor(90 / seconds) + 1) * seconds)));
       token = 'session-b';
-      expect(await issue(3600)).not.toBe(last);
+      const secondDevice = await issue(3600);
+      expect(secondDevice).not.toBe(last);
+      expect(await issue(3601)).toBe(secondDevice);
+      vi.stubEnv('PRESSAY_ASR_1_API_KEY', 'rotated-test-key');
+      resetServerEnvForTests();
+      const rotated = await issue(3602);
+      expect(rotated).not.toBe(secondDevice);
+      vi.stubEnv('PRESSAY_SPEECH_BAILIAN_REUSE_PERCENT', undefined);
+      resetServerEnvForTests();
+      expect(await issue(3603)).not.toBe(rotated);
+      expect(await issue(3604)).not.toBe(rotated);
     } finally {
       vi.useRealTimers();
       vi.unstubAllEnvs();

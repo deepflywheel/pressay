@@ -1377,7 +1377,11 @@ export class VoiceRun {
     const retryOrFail = (error: unknown) => {
       if (stale()) return;
       const failure = normalizeServiceFailure(error);
-      if (failure instanceof ApiError && failure.code === 'rate_limited') {
+      if (
+        failure instanceof ApiError &&
+        failure.status === 429 &&
+        failure.action === 'retry_later'
+      ) {
         this.giveUpReconnect();
         return;
       }
