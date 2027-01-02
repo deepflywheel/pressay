@@ -31,6 +31,47 @@ export async function generateNativeSources({ check = false, scope = 'all' } = {
       `${arkts}/PressayDictionary.generated.ts`,
       `// Generated from the dictionary contract.\nexport const DICTIONARY_INJECTION_LIMIT = ${DICTIONARY_INJECTION_LIMIT};\n`,
     ]);
+    const catalog = await readFile(
+      new URL('../src/domain/keyboard-catalog.ts', import.meta.url),
+      'utf8',
+    );
+    const ids = Array.from(catalog.matchAll(/\bid:\s*['"](ime:[^'"]+)['"]/gu), (match) => match[1]);
+    if (!ids.length || new Set(ids).size !== ids.length)
+      throw new Error('Invalid keyboard catalog');
+    const lines = ids.map((id) => '    ' + JSON.stringify(id)).join(',\n');
+    const generated = '// Generated from src/domain/keyboard-catalog.ts.';
+    targets.push(
+      [
+        'ios/Shared/PressayKeyboardCatalog.generated.swift',
+        `${generated}
+enum PressayKeyboardCatalog {
+  static let typingOrder: [String] = [
+${lines}
+  ]
+}
+`,
+      ],
+      [
+        `${kotlin}/PressayKeyboardCatalog.generated.kt`,
+        `${generated}
+package com.deepflywheel.pressay
+
+internal object PressayKeyboardCatalog {
+  val typingIds = setOf(
+${lines}
+  )
+}
+`,
+      ],
+      [
+        `${arkts}/PressayKeyboardCatalog.generated.ts`,
+        `${generated}
+export const KNOWN_TYPING_IDS = new Set<string>([
+${lines.replaceAll('    ', '  ').replaceAll('"', "'")},
+]);
+`,
+      ],
+    );
     const reasons = CLIENT_EVENT_FAILURE_REASON_SCHEMA.options;
     const swiftReasons = reasons.map((reason) => `  "${reason}",`).join('\n');
     const kotlinReasons = reasons
@@ -41,6 +82,9 @@ export async function generateNativeSources({ check = false, scope = 'all' } = {
       `// Generated from CLIENT_EVENT_FAILURE_REASON_SCHEMA.\nexport const RUN_FAILURE_REASONS = [\n${reasons.map((reason) => `  '${reason}',`).join('\n')}\n] as const;\n`,
     ]);
     const { HISTORY_ENTRY_SCHEMA } = await import('@pressay/local-storage');
+    const [copied, failed] = ['copied', 'failed'].map((value) =>
+      HISTORY_ENTRY_SCHEMA.shape.status.parse(value),
+    );
     const statuses = HISTORY_ENTRY_SCHEMA.shape.status.options
       .map((status) => JSON.stringify(status))
       .join(', ');
@@ -66,6 +110,7 @@ import Foundation
 
 enum PressayHistoryFormat {
   static let statuses: Set<String> = [${statuses}]
+  static func fallbackStatus(copied: Bool) -> String { copied ? "${copied}" : "${failed}" }
   static let date = try? NSRegularExpression(pattern: ${pattern})
   static let verifyImport = """
 ${verifyImport}
@@ -80,6 +125,7 @@ package com.deepflywheel.pressay
 
 internal object PressayHistoryFormat {
   val statuses = setOf(${statuses})
+  fun fallbackStatus(copied: Boolean): String = if (copied) "${copied}" else "${failed}"
   val date = Regex(${pattern})
   const val verifyImport = """
 ${verifyImport}
@@ -91,6 +137,9 @@ ${verifyImport}
         `${arkts}/PressayHistoryFormat.generated.ts`,
         `${header}
 export const HISTORY_STATUSES: string[] = [${statuses.replaceAll('"', "'")}];
+export function fallbackStatus(copied: boolean): '${copied}' | '${failed}' {
+  return copied ? '${copied}' : '${failed}';
+}
 export const HISTORY_DATE = new RegExp(
   '${pattern.slice(1, -1)}',
 );

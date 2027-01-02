@@ -4,8 +4,8 @@ import { expectSourceToContain, read, keyboardSources } from '../support/mobile-
 describe('移动端界面语言与本地化接线', () => {
   it('三语界面不透传服务端、网络或 iOS 原生技术错误', () => {
     const apiErrors = read('src/services/api-error.ts');
-    const auth = read('src/app/screens/AuthScreen.tsx');
-    const onboarding = read('src/app/screens/OnboardingScreen.tsx');
+    const auth = read('src/app/features/account/AuthScreen.tsx');
+    const onboarding = read('src/app/features/onboarding/OnboardingScreen.tsx');
 
     expect(apiErrors).toContain('userFacingErrorKey');
     expect(apiErrors).not.toContain('error instanceof Error ? error.message');
@@ -87,7 +87,7 @@ describe('移动端界面语言与本地化接线', () => {
   });
 
   it('用户内容明确绕过界面本地化', () => {
-    const onboarding = read('src/app/screens/OnboardingScreen.tsx');
+    const onboarding = read('src/app/features/onboarding/OnboardingScreen.tsx');
     const history = read('src/app/features/history/HistoryScreen.tsx');
 
     // The results of the guided exercise are written into the exercise box via the keyboard, and the page no longer uses Text to summarize the user's content.

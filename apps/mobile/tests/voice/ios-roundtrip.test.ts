@@ -197,7 +197,7 @@ describe('iOS 语音唤起与宿主回程', () => {
         `fill="${palette.foreground.toUpperCase()}"`,
       );
     }
-    const handoff = code(read('src/app/screens/KeyboardHandoffScreen.tsx'));
+    const handoff = code(read('src/app/features/onboarding/KeyboardHandoffScreen.tsx'));
     for (const fact of [
       'MARK_SIZE = 82',
       'NAME_GAP = 16',
@@ -460,7 +460,7 @@ describe('iOS 语音唤起与宿主回程', () => {
     const keyboardZh = read('ios/PressayKeyboard/zh-Hans.lproj/Localizable.strings');
     const provider = read('src/app/AppProvider.tsx');
     const router = read('src/app/App.tsx');
-    const guide = read('src/app/screens/KeyboardReturnScreen.tsx');
+    const guide = read('src/app/features/onboarding/KeyboardReturnScreen.tsx');
 
     expect(keyboard).not.toContain('extensionContext.open');
     expect(keyboard).not.toContain('prepareAutomaticKeyboardWarmup()');
@@ -499,7 +499,7 @@ describe('iOS 语音唤起与宿主回程', () => {
   });
 
   it('iOS 回切页只解释直写：结果写入原输入框，没有第二个去向', () => {
-    const guide = read('src/app/screens/KeyboardReturnScreen.tsx');
+    const guide = read('src/app/features/onboarding/KeyboardReturnScreen.tsx');
 
     expect(guide).not.toContain('destination');
     expect(guide).not.toContain('mobile.keyboard_return.refining_direct_body');

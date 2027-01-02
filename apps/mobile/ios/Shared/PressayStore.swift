@@ -554,7 +554,7 @@ enum PressayStore {
     case unreadable
   }
 
-  private static let historyStatuses: Set<String> = ["inserted", "copied", "closed", "failed"]
+  private static let historyStatuses = PressayHistoryFormat.statuses
 
   static func parseISO8601(_ text: String) -> Date? {
     let fractional = ISO8601DateFormatter()

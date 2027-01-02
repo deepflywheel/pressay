@@ -72,7 +72,7 @@ describe('移动端首次引导与键盘权限', () => {
       read('android/app/src/main/java/com/deepflywheel/pressay/PressayMobileRuntimeModule.kt'),
     );
     const appProvider = code(read('src/app/AppProvider.tsx'));
-    const onboarding = code(read('src/app/screens/OnboardingScreen.tsx'));
+    const onboarding = code(read('src/app/features/onboarding/OnboardingScreen.tsx'));
 
     // Oral (including translation) and direct writing of instructions should be successful in their respective commitTexts, and this should be notified only in these two places.
     // The text directly written here indicates the mode used in this run. It should be reported to the host app according to the product mode. The translation report is for translation purposes only; the translation practice recognizes only this mode.
@@ -104,7 +104,7 @@ describe('移动端首次引导与键盘权限', () => {
   });
 
   it('引导不询问无人使用的问卷，并以真实心智模型收尾', () => {
-    const onboarding = read('src/app/screens/OnboardingScreen.tsx');
+    const onboarding = read('src/app/features/onboarding/OnboardingScreen.tsx');
     const intro = onboarding.indexOf('if (shown === ONBOARDING_STEPS.intro)');
     const languages = onboarding.indexOf('if (shown === ONBOARDING_STEPS.spokenLanguage)');
     const practice = onboarding.indexOf('if (shown === ONBOARDING_STEPS.practice)');
@@ -171,8 +171,8 @@ describe('移动端首次引导与键盘权限', () => {
   });
 
   it('首页缺权限整页换成与引导同一组权限页', () => {
-    const home = read('src/app/screens/HomeScreen.tsx');
-    const onboarding = read('src/app/screens/OnboardingScreen.tsx');
+    const home = read('src/app/features/home/HomeScreen.tsx');
+    const onboarding = read('src/app/features/onboarding/OnboardingScreen.tsx');
 
     expect(home).toContain('missingPermissionGate(');
     for (const page of ['<MicrophonePage', '<KeyboardPage', '<FullAccessPage']) {
@@ -181,7 +181,7 @@ describe('移动端首次引导与键盘权限', () => {
     }
     // Single implementation: The permission pages are located only in PermissionPages, and no separate copy is kept in the guide.
     expect(onboarding).not.toContain('function PermissionPage(');
-    expect(read('src/app/screens/PermissionPages.tsx')).toContain(
+    expect(read('src/app/features/onboarding/PermissionPages.tsx')).toContain(
       'export function PermissionPage(',
     );
   });

@@ -1,4 +1,4 @@
-import { ContactSheet } from '../../screens/ContactSheet';
+import { ContactSheet } from '../settings/ContactSheet';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { Checkbox, ControlField, Description, Label, Surface } from 'heroui-native';

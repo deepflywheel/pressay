@@ -31,8 +31,9 @@ add_library(rnoh_app SHARED
 target_link_libraries(rnoh_app PUBLIC rnoh pressay-recording)
 
 # The input method extension (no RN runtime) calls the same encoder directly via NAPI.
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../../packages/word-count/native" ./word-count)
 add_library(pressay_codec SHARED "./pressay/CodecNapi.cpp")
-target_link_libraries(pressay_codec PRIVATE pressay-recording libace_napi.z.so)
+target_link_libraries(pressay_codec PRIVATE pressay_word_count_core pressay-recording libace_napi.z.so)
 
 # Pinyin engine for the input method extension: the librime session core shared with iOS / Android
 # (apps/mobile/ime/cpp), behind a NAPI shell. librime and its deps are prebuilt static libraries

@@ -107,7 +107,7 @@ const CONNECT_TIMEOUT_MS = 20_000;
 const RECONNECT_ATTEMPT_TIMEOUT_MS = 10_000;
 const STREAM_LOST_MESSAGE = 'streamLost';
 const CHANNEL_LOST_MESSAGE = 'channelLost';
-const TERMINAL_TIMEOUT_MS = 30_000;
+
 /** Longest wait, after a ticket failure, for this run's `/me` to say whether file recovery is allowed. */
 const FILE_CAPABILITY_WAIT_MS = 2_000;
 const NETWORK_UNAVAILABLE_MESSAGE = 'offline';
@@ -710,7 +710,7 @@ export class ImeVoiceSession {
     }
     // Only the budget after the stop is left for a connection still being replaced.
     this.armReconnectDeadline();
-    this.schedule(() => this.fail('refineTimeout', 'timeout'), TERMINAL_TIMEOUT_MS, 'terminal');
+
     if (this.active) this.finishProvider();
     // Fallback race (all clients' armFallbackTimer): counted from stop, whether the ticket has arrived or not
     // (a stop before the ticket keeps the utterance and waits for the connection). When it fires, the file
@@ -1423,7 +1423,14 @@ export class ImeVoiceSession {
     this.diagnostics.metrics.refinementStartMs = this.diagnostics.elapsed();
     this.stopSent = true;
     this.notifyStopped();
-    if (!this.segmented) return this.sendText({ type: 'stop' });
+    if (!this.segmented) {
+      this.schedule(
+        () => this.fail('refineTimeout', 'timeout'),
+        SPEECH_FALLBACK.terminalTimeoutMs,
+        'terminal',
+      );
+      return this.sendText({ type: 'stop' });
+    }
     this.sendText(
       this.deadline
         ? { type: 'stop', completion: 'deadline', pendingText: this.pendingSegment.slice(0, 20000) }
@@ -2556,14 +2563,7 @@ export class ImeVoiceSession {
   }
 }
 
-const CJK = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/g;
-
-/** Android `PressayWordCount`: each CJK character is a word; the rest split on whitespace. */
-export function countWords(text: string): number {
-  const cjk = text.match(CJK)?.length ?? 0;
-  const rest = text.replace(CJK, ' ').trim();
-  return cjk + (rest ? rest.split(/\s+/).length : 0);
-}
+export const countWords = (text: string): number => codec.countWords(text);
 
 function hostOf(url: string): string {
   const match = /^[a-z]+:\/\/([^/:?#]+)/i.exec(url);
