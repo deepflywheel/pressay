@@ -4,6 +4,7 @@
 #include <napi/native_api.h>
 
 #include "CaptureStream.h"
+#include "WordCountNapi.h"
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -184,6 +185,7 @@ template <int operation> napi_value StreamCall(napi_env env, napi_callback_info 
 
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor descriptors[] = {
+      {"countWords", nullptr, CountWords, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"streamOpen", nullptr, StreamOpen, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"streamClose", nullptr, StreamCall<0>, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"streamPush", nullptr, StreamCall<1>, nullptr, nullptr, nullptr, napi_default, nullptr},

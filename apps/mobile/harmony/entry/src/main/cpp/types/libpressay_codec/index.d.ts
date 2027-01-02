@@ -9,3 +9,4 @@ export const streamOpen: (id: string, reader: boolean) => number | null;
 export const streamClose: (handle: number) => void;
 export const streamPush: (handle: number, bytes: ArrayBuffer) => number | null;
 export const streamPull: (handle: number) => ArrayBuffer | null;
+export function countWords(text: string): number;

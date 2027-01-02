@@ -1,3 +1,8 @@
+import { fallbackStatus } from '../generated/PressayHistoryFormat.generated';
+import { enqueue, takeNext, type Notice, type NoticeKind } from './notifications/NoticeQueue';
+import { TEXT } from './notifications/KeyboardMessages';
+import { receiptText, reviewKey } from './delivery/DeliveryReceipt';
+import { KNOWN_TYPING_IDS } from '../generated/PressayKeyboardCatalog.generated';
 /**
  * HarmonyOS IME controller (counterpart of Android `PressayKeyboardService`). It only talks to the system:
  * writes to the host, persists the selection, orchestrates recording and delivery. All UI is drawn by the
@@ -9,7 +14,7 @@
  * notices, keyboard history (`history.keyboard.jsonl`, merged by the main app), recording from the press,
  * sealed dictation context, the dictionary observation window, the onboarding coach, the account's last
  * translation language, local safety recordings with file recovery, quota notices (with Upgrade Pro, which
- * opens the website's pricing page on HarmonyOS) and version notices from the shared client policy.
+ * opens the host purchase screen) and version notices from the shared client policy.
  */
 import { voiceFailureText } from './VoiceFailure';
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
@@ -93,42 +98,6 @@ const LAYOUT_QWERTY = 'qwerty';
 const LAYOUT_PINYIN = 'pinyin-qwerty';
 const IME_SCHEMA = 'zh_hans_pinyin';
 const FALLBACK_TYPING_ID = 'ime:en-US:qwerty';
-/** Typing keyboard ids implemented in the catalog (catalog.md); same table as Android `KNOWN_TYPING_IDS`. */
-const KNOWN_TYPING_IDS = new Set<string>([
-  'ime:en-US:qwerty',
-  'ime:zh-CN:pinyin-qwerty',
-  'ime:nl-NL:qwerty',
-  'ime:es-ES:qwerty',
-  'ime:es-MX:qwerty',
-  'ime:id-ID:qwerty',
-  'ime:pt-PT:qwerty',
-  'ime:pt-BR:qwerty',
-  'ime:fr-FR:azerty',
-  'ime:fr-CA:qwerty',
-  'ime:ru-RU:jcuken',
-  'ime:de-DE:qwertz',
-  'ime:hr:qwerty',
-  'ime:hu:qwerty',
-  'ime:et:qwerty',
-  'ime:fi:qwerty',
-  'ime:it:qwerty',
-  'ime:lv-LV:qwerty',
-  'ime:lt-LT:qwerty',
-  'ime:ms-MY:qwerty',
-  'ime:nb-NO:qwerty',
-  'ime:pl-PL:qwerty',
-  'ime:bg:standard',
-  'ime:ca:qwerty',
-  'ime:da:qwerty',
-  'ime:ro-RO:qwerty',
-  'ime:sk-SK:qwerty',
-  'ime:sl-SI:qwerty',
-  'ime:sr-RS:qwerty',
-  'ime:sv-SE:qwerty',
-  'ime:sw-KE:qwerty',
-  'ime:tr-TR:qwerty',
-  'ime:uk-UA:jcuken',
-]);
 /** Fields that start lowercase (`initialShift`): addresses, numbers, codes, user names and secrets. */
 const LOWERCASE_PATTERNS: ReadonlySet<number> = new Set<number>([
   inputMethodEngine.PATTERN_NUMBER,
@@ -155,293 +124,9 @@ const SUCCESS_VISIBLE_MS = 1200;
 /** Level publish throttle, same value as Android (surface-runtime.md). */
 const LEVEL_THROTTLE_MS = 50;
 
-/** Capsule and notice copy: same sentences as Android strings.xml (values / zh-rCN / zh-rTW). */
-const TEXT: Record<string, Record<string, string>> = {
-  learn_one: {
-    'en-US': '“{word}” added to dictionary',
-    'zh-CN': '「{word}」已添加到词典',
-    'zh-TW': '「{word}」已加入詞典',
-  },
-  learn_reading: {
-    'en-US': 'New pronunciation for “{word}”',
-    'zh-CN': '已为「{word}」记住新读法',
-    'zh-TW': '已為「{word}」記住新讀法',
-  },
-  learn_many: {
-    'en-US': 'Added {count} words to dictionary',
-    'zh-CN': '已添加 {count} 个词到词典',
-    'zh-TW': '已加入 {count} 個詞到詞典',
-  },
-  learn_changes: {
-    'en-US': 'Updated {count} dictionary entries',
-    'zh-CN': '已更新 {count} 个词条',
-    'zh-TW': '已更新 {count} 個詞條',
-  },
-  learn_undo: { 'en-US': 'Undo', 'zh-CN': '撤销', 'zh-TW': '復原' },
-  learn_all: { 'en-US': 'Undo all', 'zh-CN': '全部撤销', 'zh-TW': '全部復原' },
-  learn_done: {
-    'en-US': 'Dictionary change undone',
-    'zh-CN': '已撤销词典更改',
-    'zh-TW': '已復原詞典變更',
-  },
-  learn_failed: {
-    'en-US': 'Could not undo. Check dictionary.',
-    'zh-CN': '未能撤销，请到词典查看',
-    'zh-TW': '未能復原，請到詞典查看',
-  },
-
-  capsuleIdle: { 'en-US': 'Tap to speak', 'zh-CN': '点击说话', 'zh-TW': '點擊開始說話' },
-  connecting: { 'en-US': 'Preparing to record…', 'zh-CN': '准备录音…', 'zh-TW': '準備錄音中…' },
-  tapToFinish: {
-    'en-US': 'Tap again to finish',
-    'zh-CN': '再次点击以完成',
-    'zh-TW': '再次點擊以完成',
-  },
-  refining: { 'en-US': 'Refining…', 'zh-CN': '正在整理…', 'zh-TW': '正在整理…' },
-  copyResult: { 'en-US': 'Copy', 'zh-CN': '复制', 'zh-TW': '複製' },
-  copied: {
-    'en-US': 'Not inserted · Copied',
-    'zh-CN': '未写入，已复制',
-    'zh-TW': '未寫入，已複製',
-  },
-  copyFailed: {
-    'en-US': 'Not inserted · Copy failed',
-    'zh-CN': '未写入，也没能复制',
-    'zh-TW': '未寫入，也沒能複製',
-  },
-  unsupported: {
-    'en-US': 'Not available on HarmonyOS yet',
-    'zh-CN': '鸿蒙版暂未支持',
-    'zh-TW': '鴻蒙版暫未支援',
-  },
-  rewriteRangeUnreadable: {
-    'en-US': 'Couldn’t read the text here. Try again',
-    'zh-CN': '读不到这里的文字，请重试',
-    'zh-TW': '讀不到這裡的文字，請重試',
-  },
-  rewriteRangeEmpty: {
-    'en-US': 'Nothing here to edit',
-    'zh-CN': '这里没有可改写的文字',
-    'zh-TW': '這裡沒有可改寫的文字',
-  },
-  addTranslationLanguages: {
-    'en-US': 'Add translation languages in Pressay first',
-    'zh-CN': '先在 Pressay 里添加翻译语言',
-    'zh-TW': '先在 Pressay 裡加入翻譯語言',
-  },
-  commandListening: {
-    'en-US': 'Say what you want · tap again to finish',
-    'zh-CN': '说出要求 · 再次点击以完成',
-    'zh-TW': '說出要求 · 再次點擊以完成',
-  },
-  // `{language}` is filled in by the surface with the same native language name as the picker pills.
-  translationListening: {
-    'en-US': 'Translating to {language} · tap again to finish',
-    'zh-CN': '译为 {language} · 再次点击以完成',
-    'zh-TW': '譯為 {language} · 再次點擊以完成',
-  },
-  selectionUnreadable: {
-    'en-US': "This app won't share the selected text",
-    'zh-CN': '这个应用不允许读取选中的文字',
-    'zh-TW': '這個應用程式不允許讀取選取的文字',
-  },
-  recordingKept: {
-    'en-US': ' · Recording saved in History',
-    'zh-CN': '（录音已保存在历史记录）',
-    'zh-TW': '（錄音已保存在歷史記錄）',
-  },
-  keptOriginal: {
-    'en-US': 'Operation failed · original text kept',
-    'zh-CN': '操作失败，已保留原文',
-    'zh-TW': '操作失敗，已保留原文',
-  },
-  // Command failures by contract action: Android strings.xml error_* (PressayNativeStrings.forAction).
-  commandFixInput: {
-    'en-US': "Couldn't apply this instruction · try saying it differently",
-    'zh-CN': '这条指令没能执行，请换个说法',
-    'zh-TW': '這條指令沒能執行，請換個說法',
-  },
-  commandRetryLater: {
-    'en-US': 'Service is busy · try again later',
-    'zh-CN': '服务繁忙，请稍后重试',
-    'zh-TW': '服務繁忙，請稍後重試',
-  },
-  commandGiveUp: {
-    'en-US': "This action isn't available",
-    'zh-CN': '无法执行此操作',
-    'zh-TW': '無法執行此操作',
-  },
-  commandUpdateClient: {
-    'en-US': 'Update Pressay to continue',
-    'zh-CN': '请更新 Pressay',
-    'zh-TW': '請更新 Pressay',
-  },
-  commandReportDefect: {
-    'en-US': 'Something went wrong · update Pressay and try again',
-    'zh-CN': '出了点问题，请更新 Pressay 后重试',
-    'zh-TW': '出了點問題，請更新 Pressay 後重試',
-  },
-  commandRereadThenRetry: {
-    'en-US': 'Content changed · try again',
-    'zh-CN': '内容已更新，请重试',
-    'zh-TW': '內容已更新，請重試',
-  },
-  commandRestartFlow: {
-    'en-US': 'This flow has expired',
-    'zh-CN': '流程已失效',
-    'zh-TW': '流程已失效',
-  },
-  networkUnavailable: {
-    'en-US': 'Check your network connection',
-    'zh-CN': '网络不可用，请检查连接',
-    'zh-TW': '網路不可用，請檢查連線',
-  },
-  // Quota and version notices: Android strings.xml quota_* / update_* / version_remind_later.
-  quotaLow: { 'en-US': 'Quota running low', 'zh-CN': '额度快用完了', 'zh-TW': '額度快用完了' },
-  quotaExhausted: { 'en-US': 'Quota used up', 'zh-CN': '额度用完了', 'zh-TW': '額度用完了' },
-  // `{count}` is the number of words left.
-  quotaWeekLow: {
-    'en-US': '{count} words left this week',
-    'zh-CN': '本周额度还剩 {count} 字',
-    'zh-TW': '本週額度還剩 {count} 字',
-  },
-  quotaWeekLowOne: {
-    'en-US': '{count} word left this week',
-    'zh-CN': '本周额度还剩 {count} 字',
-    'zh-TW': '本週額度還剩 {count} 字',
-  },
-  quotaLowSlow: {
-    'en-US': 'Results may take longer once you use up your quota.',
-    'zh-CN': '额度用完后，结果可能会慢一些。',
-    'zh-TW': '額度用完後，結果可能會慢一些。',
-  },
-  backupTitle: {
-    'en-US': 'Free quota used up',
-    'zh-CN': '免费额度已用完',
-    'zh-TW': '免費額度已用完',
-  },
-  asrRetry: { 'en-US': 'Retry', 'zh-CN': '重试', 'zh-TW': '重試' },
-  asrCancel: { 'en-US': 'Cancel', 'zh-CN': '取消', 'zh-TW': '取消' },
-  asrPending: { 'en-US': 'Recognition failed', 'zh-CN': '识别失败', 'zh-TW': '辨識失敗' },
-  asrTransient: {
-    'en-US': 'Recognition failed. Leaving discards the recording.',
-    'zh-CN': '识别失败，离开后录音将丢弃',
-    'zh-TW': '辨識失敗，離開後將捨棄錄音',
-  },
-  asrRunning: {
-    'en-US': 'Recognizing again…',
-    'zh-CN': '正在重新识别……',
-    'zh-TW': '正在重新辨識……',
-  },
-  backupSlow: {
-    'en-US': 'Taking longer than usual…',
-    'zh-CN': '比平常花的时间更长……',
-    'zh-TW': '比平常花的時間更長……',
-  },
-  check_translation: {
-    'en-US': 'The original may be incomplete. Check the translation.',
-    'zh-CN': '原文可能未识别完整，请核对译文。',
-    'zh-TW': '原文可能未辨識完整，請核對譯文。',
-  },
-  check_raw: {
-    'en-US': 'Formatting failed. Check for missing content.',
-    'zh-CN': '未能完成整理，内容可能不完整，请核对。',
-    'zh-TW': '未能完成整理，內容可能不完整，請核對。',
-  },
-  check_dictation: {
-    'en-US': 'Check for missing content.',
-    'zh-CN': '部分内容可能未识别完整，请核对。',
-    'zh-TW': '部分內容可能未辨識完整，請核對。',
-  },
-  upgradePro: { 'en-US': 'Upgrade to Pro', 'zh-CN': '升级 Pro', 'zh-TW': '升級 Pro' },
-  updateRequired: {
-    'en-US': 'Update Pressay to continue',
-    'zh-CN': '请更新 Pressay',
-    'zh-TW': '請更新 Pressay',
-  },
-  updateRecommended: {
-    'en-US': 'Update available',
-    'zh-CN': '有新版本可更新',
-    'zh-TW': '有新版本可更新',
-  },
-  updateAction: { 'en-US': 'Update', 'zh-CN': '前往更新', 'zh-TW': '前往更新' },
-  remindLater: { 'en-US': 'Remind me later', 'zh-CN': '稍后提醒', 'zh-TW': '稍後提醒' },
-  // Run preconditions with a way out (Android error_* plus action_open_app / hint_manual_open_app).
-  fullExperience: {
-    'en-US': 'Enable Full Experience Mode for Pressay to use voice input',
-    'zh-CN': '请为 Pressay 开启完整体验模式以使用语音输入',
-    'zh-TW': '請為 Pressay 開啟完整體驗模式以使用語音輸入',
-  },
-  microphonePermission: {
-    'en-US': 'Microphone permission required',
-    'zh-CN': '请先允许麦克风权限',
-    'zh-TW': '請先允許麥克風權限',
-  },
-  sessionExpired: {
-    'en-US': 'Session expired',
-    'zh-CN': '登录状态已失效',
-    'zh-TW': '登入狀態已失效',
-  },
-  consentRequired: {
-    'en-US': 'Allow data sending in Pressay first',
-    'zh-CN': '请先在 Pressay 里完成数据发送同意',
-    'zh-TW': '請先在 Pressay 裡完成資料傳送同意',
-  },
-  openApp: { 'en-US': 'Open Pressay', 'zh-CN': '打开 Pressay', 'zh-TW': '開啟 Pressay' },
-  openAppManually: {
-    'en-US': 'Open Pressay from your Home Screen',
-    'zh-CN': '请从主屏幕打开 Pressay',
-    'zh-TW': '請從主畫面開啟 Pressay',
-  },
-  // Recording time limit (Android status_one_minute_remaining / status_auto_ending); `{seconds}` is filled in.
-  durationGentle: {
-    'en-US': 'Ending automatically in under a minute',
-    'zh-CN': '将在一分钟内自动结束',
-    'zh-TW': '將在一分鐘內自動結束',
-  },
-  durationUrgent: {
-    'en-US': 'Ending automatically in {seconds}s',
-    'zh-CN': '将在 {seconds} 秒后自动结束',
-    'zh-TW': '將在 {seconds} 秒後自動結束',
-  },
-};
-
-/** Website language prefix (JS `localizedWebUrl`): the pricing page sells Pro on HarmonyOS. */
-const WEB_PREFIX: Record<string, string> = {
-  'en-US': '/en',
-  'zh-CN': '/zh-hans',
-  'zh-TW': '/zh-hant',
-};
-
 /** Hold on the capsule or "Help me write" past this to show the hint or the translation picker (Android
  * `HOLD_HINT_MS`). */
 const HOLD_HINT_MS = 400;
-
-/**
- * A notice at the top of the keyboard. `version-*` notices stay until the policy changes (or "Remind me later");
- * file ASR lasts until idle; every other kind is read-once and goes after NOTICE_VISIBLE_MS. While a read-once notice shows, a version notice
- * waits underneath and comes back after it (Android `PressayNotificationScheduler`, reduced to these two layers).
- */
-type NoticeKind =
-  | 'learning'
-  | 'delivery'
-  | 'file-asr'
-  | 'message'
-  | 'quota'
-  | 'version-required'
-  | 'version-recommended';
-
-interface Notice {
-  remaining?: number;
-  owner?: string;
-  id: number;
-  kind: NoticeKind;
-  text: string;
-  tone: 'info' | 'warning' | 'error';
-  /** Button label, with what it does; checked against the host session that showed it. */
-  action: string | null;
-  perform: (() => void) | null;
-}
 
 /** How the run's text ended up (contract history `status`). */
 type HistoryStatus = 'inserted' | 'copied' | 'closed' | 'failed';
@@ -467,6 +152,7 @@ interface HistoryRow {
 }
 
 interface DeliveryIdentity {
+  review?: string | null;
   session?: ImeVoiceSession;
   ownerId: string;
   accessToken: string;
@@ -631,7 +317,8 @@ export class ImeController implements KeyboardActions {
   private noticeSeq = 0;
   private learningSession = 0;
   private waitingLearning: Notice[] = [];
-  private learningUntil = 0;
+  private queuedNotices: Notice[] = [];
+  private noticeUntil = 0;
   private noticeTimer: number | null = null;
 
   private surfaceReady_ = false;
@@ -695,6 +382,7 @@ export class ImeController implements KeyboardActions {
       if (!this.keyboardVisible) this.reloadKeyboardRoster();
       this.keyboardVisible = true;
       this.reattachRun();
+      this.restoreReceipt();
       void this.panel?.show();
       this.refreshCoach();
       this.reflectVersionPolicy();
@@ -863,6 +551,7 @@ export class ImeController implements KeyboardActions {
     // Secure-input context (security.md): an in-flight run is discarded locally, with no requests and nothing
     // inserted into the host.
     if (this.secureInput) {
+      this.pendingReceipt = null;
       if (this.session && this.session === this.pendingCapture) {
         // An unconfirmed press never opened the microphone: drop it, nothing to seal.
         this.discardPrepared();
@@ -880,6 +569,7 @@ export class ImeController implements KeyboardActions {
       if (this.run && !this.detachedSession) this.detachOrCancelRun();
       if (this.rewriting) this.detachRewrite(false);
       this.reattachRun();
+      this.restoreReceipt();
     }
     // Re-read the main app's files on every appearance; the new generation is sent to the surface together with
     // the initial capitalization, and the surface drops stale composition based on the generation.
@@ -1205,6 +895,7 @@ export class ImeController implements KeyboardActions {
     if (this.deliveryTimer !== null) clearTimeout(this.deliveryTimer);
     this.deliveryTimer = null;
     this.deliveryWait = null;
+    this.queuedNotices = this.queuedNotices.filter((item) => item.kind !== 'file-asr');
     if (this.notice?.kind === 'file-asr') this.clearNotice();
   }
 
@@ -1399,16 +1090,25 @@ export class ImeController implements KeyboardActions {
           }
         : null,
     };
-    if (kind === 'learning') {
-      notice.remaining = duration;
+    if (kind !== 'version-required' && kind !== 'version-recommended') {
       notice.owner = this.store.authSnapshot().ownerId ?? undefined;
-      if (this.notice && action) {
+      notice.remaining = duration;
+    }
+    if (
+      this.notice?.kind === 'delivery' &&
+      (kind === 'delivery' || kind === 'quota' || kind === 'file-asr' || kind === 'message')
+    ) {
+      this.queuedNotices = enqueue(this.queuedNotices, notice);
+      return;
+    }
+    if (kind === 'learning') {
+      if (this.notice && (action || this.notice.kind === 'delivery')) {
         this.waitingLearning.push(notice);
         return;
       }
     } else if (this.notice?.kind === 'learning') {
       if (this.noticeTimer !== null)
-        this.notice.remaining = Math.max(1, this.learningUntil - Date.now());
+        this.notice.remaining = Math.max(1, this.noticeUntil - Date.now());
       this.waitingLearning.unshift(this.notice);
       this.notice = null;
       if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
@@ -1436,7 +1136,7 @@ export class ImeController implements KeyboardActions {
   private armNoticeTimer(id: number): void {
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
     const duration = this.notice?.remaining ?? NOTICE_VISIBLE_MS;
-    this.learningUntil = Date.now() + duration;
+    this.noticeUntil = Date.now() + duration;
     this.noticeTimer = setTimeout(() => {
       if (this.notice?.id === id) this.clearNotice();
     }, duration);
@@ -1446,13 +1146,14 @@ export class ImeController implements KeyboardActions {
   private clearNotice(): void {
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
     this.noticeTimer = null;
-    this.waitingLearning = this.waitingLearning.filter(
-      (item) => item.owner === this.store.authSnapshot().ownerId,
-    );
-    const next = this.versionNotice ?? this.waitingLearning.shift() ?? null;
+    const owner = this.store.authSnapshot().ownerId;
+    this.waitingLearning = this.waitingLearning.filter((item) => item.owner === owner);
+    const next =
+      takeNext(this.queuedNotices, owner) ?? this.waitingLearning.shift() ?? this.versionNotice;
     if (this.notice === next) return;
     this.notice = next;
-    if (next?.kind === 'learning') this.armNoticeTimer(next.id);
+    if (next && next !== this.versionNotice && next.kind !== 'file-asr')
+      this.armNoticeTimer(next.id);
     this.publishModel();
   }
 
@@ -1464,6 +1165,7 @@ export class ImeController implements KeyboardActions {
     if (this.succeededTimer !== null) clearTimeout(this.succeededTimer);
     this.succeededTimer = null;
     this.learningSession += 1;
+    this.queuedNotices = [];
     this.waitingLearning = [];
     this.versionNotice = null;
     this.clearNotice();
@@ -1571,16 +1273,11 @@ export class ImeController implements KeyboardActions {
       perform: () => {
         const session = this.session;
         this.purchasingSession = session;
-        this.openWeb(this.pricingUrl(), () => {
+        this.openSettingsPage('pressay://purchases', () => {
           if (this.purchasingSession === session) this.purchasingSession = null;
         });
       },
     };
-  }
-
-  /** Pro is bought on the website on HarmonyOS (no store channel): the pricing page in the user's language. */
-  private pricingUrl(): string {
-    return `https://pressay.ai${WEB_PREFIX[this.locale()] ?? '/en'}/pricing/`;
   }
 
   private openWeb(url: string, failed?: () => void): void {
@@ -1731,18 +1428,20 @@ export class ImeController implements KeyboardActions {
     this.openSettingsPage('pressay://translation');
   }
 
-  private openSettingsPage(uri: string): void {
+  private openSettingsPage(uri: string, failed?: () => void): void {
+    const reject = (): void => {
+      failed?.();
+      this.showNotice(this.tr('unsupported'), 'warning');
+    };
     const want = {
       bundleName: this.context.applicationInfo.name,
       abilityName: 'EntryAbility',
       uri,
     };
     try {
-      this.context
-        .startAbility(want)
-        .catch(() => this.showNotice(this.tr('unsupported'), 'warning'));
+      this.context.startAbility(want).catch(reject);
     } catch {
-      this.showNotice(this.tr('unsupported'), 'warning');
+      reject();
     }
   }
 
@@ -1998,7 +1697,7 @@ export class ImeController implements KeyboardActions {
   /** Top bar ×: explicit abort (abort.md). */
   abortRun(): void {
     this.endDeliveryWait();
-    // Text already formed is kept in history as "closed" (Android `abortActiveRun`): no host write, no
+    // Text already formed is kept with its copy outcome (Android `abortActiveRun`): no host write, no
     // clipboard. A command's spoken instruction is not body text and is not kept.
     const run = this.run;
     const session = this.session;
@@ -2057,11 +1756,11 @@ export class ImeController implements KeyboardActions {
 
   noticeVisibility(id: number, visible: boolean): void {
     const current = this.notice;
-    if (current?.id !== id || current.kind !== 'learning') return;
+    if (current?.id !== id || (current.kind !== 'learning' && current.kind !== 'delivery')) return;
     if (!visible && this.noticeTimer !== null) {
       clearTimeout(this.noticeTimer);
       this.noticeTimer = null;
-      current.remaining = Math.max(1, this.learningUntil - Date.now());
+      current.remaining = Math.max(1, this.noticeUntil - Date.now());
     } else if (visible && this.noticeTimer === null) this.armNoticeTimer(id);
   }
 
@@ -2475,7 +2174,8 @@ export class ImeController implements KeyboardActions {
       return;
     }
     run.mode = mode;
-    this.clearNotice();
+    this.queuedNotices = this.queuedNotices.filter((item) => item.kind === 'delivery');
+    if (this.notice?.kind !== 'delivery') this.clearNotice();
     this.runMode = mode;
     this.translationLanguage = mode === 'translation' ? language : null;
     if (mode !== 'command') this.clearFrozenMaterial();
@@ -2571,18 +2271,17 @@ export class ImeController implements KeyboardActions {
       this.runCommand(run, result, target);
       return;
     }
+    run.review = reviewKey(mode, result.quality, result.partialAsr);
     const record = (status: HistoryStatus): boolean => {
       // Only a dictation written straight into the field opens a window (Android `opensObservation`).
-      if (this.ownsEditor(run) && status === 'inserted' && result.partialAsr)
+      const review = run.review;
+      if (this.ownsEditor(run) && status === 'inserted' && review)
         this.showNotice(
-          this.tr(
-            mode === 'translation'
-              ? 'check_translation'
-              : result.quality === 'raw_recovery'
-                ? 'check_raw'
-                : 'check_dictation',
-          ),
+          this.tr(review),
           'warning',
+          'delivery',
+          null,
+          SPEECH_FALLBACK.reviewNoticeMs,
         );
       if (this.ownsEditor(run) && status === 'inserted' && mode === 'dictation')
         this.scheduleObservation(result.text, ownerId, target);
@@ -2605,11 +2304,11 @@ export class ImeController implements KeyboardActions {
       });
     // A translation whose model failed hard comes back as the untranslated transcript: never type that into
     // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`). It is copied and
-    // kept in history as "closed" (Android `landInHistory`).
+    // kept with its copy outcome (Android `landInHistory`).
     if (mode === 'translation' && result.quality === 'raw_recovery') {
       this.copyFallback(run, result.text, (status) => {
         this.recordDictionaryUsage(ownerId, result.runId, result.text, status);
-        this.reportDelivery(target, status, record('closed'));
+        this.reportDelivery(target, status, record(status));
       });
       return;
     }
@@ -2671,41 +2370,35 @@ export class ImeController implements KeyboardActions {
     }
   }
 
-  /** A run whose keyboard went away: History as "closed" plus the clipboard, never the host (`landInHistory`). */
+  /** A run whose keyboard went away: Record the clipboard outcome, never the host (`landInHistory`). */
   private landDetachedRun(run: ActiveRun, result: RunResult, target: RunEventTarget | null): void {
     if (this.run === run) this.run = null;
     if (!this.canDeliver(run)) return;
     const { mode, ownerId, appName, context } = run;
-    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, result.text);
-    // Assigned below, before the pasteboard settles: the event says clipboard, else History, else failed.
-    let saved = false;
-    void pasteboard
-      .getSystemPasteboard()
-      .setData(data)
-      .then(
-        () => {
-          if (!this.canDeliver(run)) return;
-          this.recordDictionaryUsage(ownerId, result.runId, result.text, 'copied');
-          this.reportDelivery(target, 'copied', saved);
-        },
-        () => {
-          if (this.canDeliver(run)) this.reportDelivery(target, 'failed', saved);
-        },
-      );
-    saved = this.recordHistory(ownerId, {
-      runId: result.runId,
-      recordingId: result.recordingId,
-      diagnostics: target?.diagnostics,
-      status: 'closed',
-      text: result.text,
-      appName,
-      mode,
-      wordCount: result.wordCount,
-      detectedLanguage: result.detectedLanguage,
-      durationMs: result.durationMs,
-      transcript: result.transcript,
-      context,
-    });
+    run.review = reviewKey(mode, result.quality, result.partialAsr);
+    this.copyFallback(
+      run,
+      result.text,
+      (status) => {
+        this.recordDictionaryUsage(ownerId, result.runId, result.text, status);
+        const saved = this.recordHistory(ownerId, {
+          runId: result.runId,
+          recordingId: result.recordingId,
+          diagnostics: target?.diagnostics,
+          status,
+          text: result.text,
+          appName,
+          mode,
+          wordCount: result.wordCount,
+          detectedLanguage: result.detectedLanguage,
+          durationMs: result.durationMs,
+          transcript: result.transcript,
+          context,
+        });
+        this.reportDelivery(target, status, saved);
+      },
+      true,
+    );
   }
 
   // MARK: Onboarding coach (Android `refreshOnboardingCoach`)
@@ -3253,10 +2946,20 @@ export class ImeController implements KeyboardActions {
   }
 
   /** Only the time-limited native action holds the result. The RN notice gets its label and id. */
+  private pendingReceipt: { identity: DeliveryIdentity; text: string; copied: boolean } | null =
+    null;
+
+  private restoreReceipt(): void {
+    const pending = this.pendingReceipt;
+    this.pendingReceipt = null;
+    if (pending && this.keyboardVisible && this.canDeliver(pending.identity))
+      this.showCopyReceipt(pending.identity, pending.text, pending.copied);
+  }
+
   private showCopyReceipt(identity: DeliveryIdentity, text: string, copied: boolean): void {
     this.showNotice(
-      this.tr(copied ? 'copied' : 'copyFailed'),
-      copied ? 'info' : 'warning',
+      receiptText(copied, identity.review ?? null, (key) => this.tr(key)),
+      copied && !identity.review ? 'info' : 'warning',
       'delivery',
       {
         label: this.tr('copyResult'),
@@ -3271,23 +2974,32 @@ export class ImeController implements KeyboardActions {
     run: DeliveryIdentity,
     text: string,
     onStatus?: (status: HistoryStatus) => void,
+    detached = false,
   ): void {
     if (!this.canDeliver(run)) {
       if (run.session) this.endDeliveryWait(run.session);
       return;
     }
     const generation = this.hostGeneration;
-    const identity: DeliveryIdentity = { ownerId: run.ownerId, accessToken: run.accessToken };
+    const identity: DeliveryIdentity = {
+      ownerId: run.ownerId,
+      accessToken: run.accessToken,
+      review: run.review ?? null,
+    };
     const settled = (copied: boolean): void => {
       if (run.session) this.endDeliveryWait(run.session);
       if (!this.canDeliver(identity)) return;
-      if (
+      if (detached && !this.keyboardVisible) {
+        this.pendingReceipt = { identity, text, copied };
+      } else if (detached && this.keyboardVisible) {
+        this.showCopyReceipt(identity, text, copied);
+      } else if (
         (!run.session || this.session === run.session) &&
         this.keyboardVisible &&
         generation === this.hostGeneration
       )
         this.showCopyReceipt(identity, text, copied);
-      onStatus?.(copied ? 'copied' : 'failed');
+      onStatus?.(fallbackStatus(copied));
     };
     try {
       const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);

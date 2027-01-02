@@ -226,7 +226,7 @@ describe('移动端语音键与宿主编辑', () => {
     expect(keyboard).toContain('connection?.commitText(result, 1)');
     expect(keyboard).not.toContain('connection.commitText(landing.text, 1)');
     // Dictation and translation use the same direct delivery path. History records the current run mode, and translation entries also record inputMode.
-    expect(keyboard).toContain('landInHistory(id, refinedText, mode)');
+    expect(keyboard).toContain('landInHistory(id, refinedText, mode, review = review)');
     expect(keyboard).not.toContain('commitComposerToHost');
     expect(keyboard).not.toContain('toggleRecording');
     // The voice surface is independent, with six states rendered in the capsule position; the capsule does not have a label, and the text is displayed on a line directly above the capsule (rendered on the RN surface).

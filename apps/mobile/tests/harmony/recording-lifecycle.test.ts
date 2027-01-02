@@ -68,7 +68,8 @@ vi.mock('@ohos.security.cryptoFramework', async () => {
     },
   };
 });
-vi.mock('libpressay_codec.so', () => ({
+vi.mock('libpressay_codec.so', async () => ({
+  countWords: (await import('@pressay/word-count')).countWords,
   open: () => 1,
   free: vi.fn(),
   write: (_encoder: number, bytes: ArrayBuffer) => {

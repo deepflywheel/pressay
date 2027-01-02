@@ -74,7 +74,7 @@ describe('移动端页面与设计组件', () => {
   });
 
   it('登录表单始终使用可滚动且能响应键盘的页面', () => {
-    const authScreen = read('src/app/screens/AuthScreen.tsx');
+    const authScreen = read('src/app/features/account/AuthScreen.tsx');
     const primitives = read('src/ui/primitives.tsx');
 
     expect(authScreen).not.toContain('scroll={false}');
@@ -159,15 +159,15 @@ describe('移动端页面与设计组件', () => {
       expect(landscape).toContain('dark ? 0.42 : 0.72');
       expectSourceToContain(landscape, "image: {width: '100%', height: '100%'}");
       expect(landscape).toContain('pointerEvents="none"');
-      expect(read('src/app/screens/AuthScreen.tsx')).toContain('<Screen backdrop');
+      expect(read('src/app/features/account/AuthScreen.tsx')).toContain('<Screen backdrop');
       expect(read('src/ui/primitives.tsx')).toContain('<Landscape');
-      expect(read('src/app/screens/HomeScreen.tsx')).toContain('scene="shore"');
-      expect(read('src/app/screens/AboutScreen.tsx')).toContain('scene="hero"');
+      expect(read('src/app/features/home/HomeScreen.tsx')).toContain('scene="shore"');
+      expect(read('src/app/features/settings/AboutScreen.tsx')).toContain('scene="hero"');
     },
   );
 
   it('首页消费服务端档位并把明确确认写回设备状态', () => {
-    const home = read('src/app/screens/HomeScreen.tsx');
+    const home = read('src/app/features/home/HomeScreen.tsx');
     const provider = read('src/app/AppProvider.tsx');
 
     expect(home).toContain(
@@ -209,9 +209,9 @@ describe('移动端页面与设计组件', () => {
   });
 
   it('展示服务端权益，首页升级与账户套餐均接入真实购买页面', () => {
-    const home = read('src/app/screens/HomeScreen.tsx');
-    const account = read('src/app/screens/AccountScreen.tsx');
-    const settings = read('src/app/screens/AccountSettingsScreen.tsx');
+    const home = read('src/app/features/home/HomeScreen.tsx');
+    const account = read('src/app/features/account/AccountScreen.tsx');
+    const settings = read('src/app/features/account/AccountSettingsScreen.tsx');
     const combined = `${home}\n${account}\n${settings}`;
 
     expectSourceToContain(home, "stats?.entitlement.source === 'pro' ? 'Pro' : 'Free'");
@@ -244,11 +244,11 @@ describe('移动端页面与设计组件', () => {
     const primitives = code(read('src/ui/primitives.tsx'));
     const selectedSurfaces = [
       primitives,
-      read('src/app/screens/SettingsScreen.tsx'),
+      read('src/app/features/settings/SettingsScreen.tsx'),
       read('src/app/features/history/HistoryScreen.tsx'),
-      read('src/app/screens/OnboardingScreen.tsx'),
-      read('src/app/screens/PrivacyConsentScreen.tsx'),
-      read('src/app/screens/KeyboardReturnScreen.tsx'),
+      read('src/app/features/onboarding/OnboardingScreen.tsx'),
+      read('src/app/features/account/PrivacyConsentScreen.tsx'),
+      read('src/app/features/onboarding/KeyboardReturnScreen.tsx'),
     ]
       .map(code)
       .join('\n');
@@ -329,7 +329,7 @@ describe('移动端页面与设计组件', () => {
   });
 
   it('首页两张卡照官方卡片：Card.Title、标题下不插分隔线，桌面卡唯一动作是 sm 主按钮「查看官网」，去留选择是底部菜单', () => {
-    const home = code(read('src/app/screens/HomeScreen.tsx'));
+    const home = code(read('src/app/features/home/HomeScreen.tsx'));
     const websiteButton = home.slice(
       home.indexOf('label="mobile.home.visit_website"'),
       home.indexOf('/>', home.indexOf('label="mobile.home.visit_website"')),
@@ -370,11 +370,13 @@ describe('移动端页面与设计组件', () => {
 
   it('secondary 只给紧挨主动作的次动作，行内破坏性入口取 danger-soft', () => {
     // In the entire app, there are no separate secondary buttons for individual operations: no secondary elements are defined from `<Button` to `/>`.
-    const screens = readdirSync(path.join(mobileRoot, 'src/app/screens')).filter(
-      (name) => /\.tsx$/u.test(name) && !/\.test\.tsx$/u.test(name),
-    );
+    const screens = readdirSync(path.join(mobileRoot, 'src/app/features'), {
+      recursive: true,
+      encoding: 'utf8',
+    }).filter((name) => /\.tsx$/u.test(name) && !/\.test\.tsx$/u.test(name));
     const dictionary = 'src/app/features/dictionary/DictionaryScreen.tsx';
-    for (const name of [...screens.map((name) => `src/app/screens/${name}`), dictionary]) {
+    for (const file of screens) {
+      const name = 'src/app/features/' + file;
       const source = code(read(name));
       for (const element of source
         .split('<Button')
@@ -389,7 +391,7 @@ describe('移动端页面与设计组件', () => {
       `<HeroButton accessibilityLabel={translate(locale, 'mobile.dictionary.add')} isIconOnly onPress={openAdding} size="lg" style={styles.fab}>`,
     );
     expect(code(read(dictionary))).toContain('name="plus"');
-    const onboarding = code(read('src/app/screens/OnboardingScreen.tsx'));
+    const onboarding = code(read('src/app/features/onboarding/OnboardingScreen.tsx'));
     const picker = onboarding.slice(onboarding.indexOf('label="选择常用语言"'));
 
     expect(picker.slice(0, picker.indexOf('/>'))).toContain('variant="tertiary"');
@@ -399,7 +401,7 @@ describe('移动端页面与设计组件', () => {
 
     expect(swipe).toContain("if (emphasis === 'danger') return 'danger-soft';");
     expect(swipe).not.toContain("return 'danger';");
-    const keyboards = code(read('src/app/screens/KeyboardsScreen.tsx'));
+    const keyboards = code(read('src/app/features/settings/KeyboardsScreen.tsx'));
     const remove = keyboards.slice(
       keyboards.indexOf("accessibilityLabel={translate(locale, '移除')}"),
       keyboards.indexOf('name="remove"'),

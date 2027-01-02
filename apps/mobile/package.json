@@ -49,6 +49,7 @@
     "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
     "test:ts": "vitest --run --silent=passed-only --reporter=dot",
     "test:coverage": "vitest --run --coverage --silent=passed-only --reporter=dot",
+    "test:word-count-napi": "node scripts/verification/test-word-count-napi.mjs",
     "test:recording-codec": "node scripts/prepare-recording-codec.mjs test",
     "test:native": "node scripts/verification/test-native.mjs",
     "test": "pnpm run test:ts && pnpm run test:native",

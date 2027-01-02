@@ -243,7 +243,7 @@ export const SPEECH_FLOW_DRAFT_MAX_BATCH_FLOOR_MS = 5_000;
 export const SPEECH_FLOW_DRAFT_BATCH_LATENCY_FACTOR = 1.5;
 
 /** If the final state result is still not received after this duration, the client should terminate the current run and prompt for a retry. */
-export const SPEECH_FLOW_REFINE_TIMEOUT_MS = 20_000;
+export const SPEECH_FLOW_REFINE_TIMEOUT_MS = SPEECH_FALLBACK.terminalTimeoutMs;
 
 /** The model hard timeout is shared among three parties during segmented oral narration and translation; after the timeout, the server handles the situation independently using the original text as a backup. */
 export const SPEECH_FLOW_SEGMENT_MODEL_TIMEOUT_MS = 5_000;

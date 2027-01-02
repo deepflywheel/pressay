@@ -82,7 +82,7 @@ vi.mock('../native/mobile-runtime', () => ({
 vi.mock('../ui/permission-guide/open-settings', () => ({
   useOpenSettingsWithGuide: () => probes.openSettingsWithGuide,
 }));
-vi.mock('./screens/PermissionPages', async () => {
+vi.mock('./features/onboarding/PermissionPages', async () => {
   const ReactModule = await import('react');
   return {
     NetworkPage: (props: Record<string, unknown>) =>
@@ -136,21 +136,24 @@ vi.mock('../ui/i18n', async () => {
   };
 });
 
-vi.mock('./screens/AboutScreen', makeScreenMock('AboutScreen'));
-vi.mock('./screens/AccountScreen', makeScreenMock('AccountScreen'));
-vi.mock('./screens/AccountSettingsScreen', makeScreenMock('AccountSettingsScreen'));
-vi.mock('./screens/AuthScreen', makeScreenMock('AuthScreen'));
+vi.mock('./features/settings/AboutScreen', makeScreenMock('AboutScreen'));
+vi.mock('./features/account/AccountScreen', makeScreenMock('AccountScreen'));
+vi.mock('./features/account/AccountSettingsScreen', makeScreenMock('AccountSettingsScreen'));
+vi.mock('./features/account/AuthScreen', makeScreenMock('AuthScreen'));
 vi.mock('./features/dictionary/DictionaryScreen', makeScreenMock('DictionaryScreen'));
 vi.mock('./features/history/HistoryScreen', makeScreenMock('HistoryScreen'));
-vi.mock('./screens/HomeScreen', makeScreenMock('HomeScreen'));
-vi.mock('./screens/KeyboardHandoffScreen', makeScreenMock('KeyboardHandoffScreen'));
-vi.mock('./screens/KeyboardReturnScreen', makeScreenMock('KeyboardReturnScreen'));
-vi.mock('./screens/TranslationLanguagesScreen', makeScreenMock('TranslationLanguagesScreen'));
-vi.mock('./screens/KeyboardsScreen', makeScreenMock('KeyboardsScreen'));
-vi.mock('./screens/OnboardingScreen', makeScreenMock('OnboardingScreen'));
-vi.mock('./screens/PrivacyConsentScreen', makeScreenMock('PrivacyConsentScreen'));
+vi.mock('./features/home/HomeScreen', makeScreenMock('HomeScreen'));
+vi.mock('./features/onboarding/KeyboardHandoffScreen', makeScreenMock('KeyboardHandoffScreen'));
+vi.mock('./features/onboarding/KeyboardReturnScreen', makeScreenMock('KeyboardReturnScreen'));
+vi.mock(
+  './features/settings/TranslationLanguagesScreen',
+  makeScreenMock('TranslationLanguagesScreen'),
+);
+vi.mock('./features/settings/KeyboardsScreen', makeScreenMock('KeyboardsScreen'));
+vi.mock('./features/onboarding/OnboardingScreen', makeScreenMock('OnboardingScreen'));
+vi.mock('./features/account/PrivacyConsentScreen', makeScreenMock('PrivacyConsentScreen'));
 vi.mock('./features/purchases/PurchasesScreen', makeScreenMock('PurchasesScreen'));
-vi.mock('./screens/SettingsScreen', makeScreenMock('SettingsScreen'));
+vi.mock('./features/settings/SettingsScreen', makeScreenMock('SettingsScreen'));
 
 import { NoResponseError } from '../services/api-error';
 import App, { updateChannelHint } from './App';

@@ -66,6 +66,7 @@ async function prepared({ keyboardVisible = false } = {}) {
     context: { applicationInfo: { name: 'pressay' } },
     hostBundle: 'external',
     hostGeneration: 1,
+    queuedNotices: [],
     client: { insertText },
     store: {
       authSnapshot: () => ({ ...auth }),
@@ -430,6 +431,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
     Object.assign(fixture.controller, {
       keyboardVisible: true,
       notice: null,
+      queuedNotices: [],
       waitingLearning: [],
       noticeTimer: null,
       versionNotice: null,
@@ -437,6 +439,75 @@ describe('HarmonyOS manual clipboard fallback', () => {
     });
     return fixture;
   }
+
+  it('routes upgrades through the signed-in host', async () => {
+    const { controller } = await visible();
+    controller.context.startAbility = vi.fn(async () => undefined);
+    controller.upgradeAction().perform();
+    expect(controller.context.startAbility).toHaveBeenCalledWith({
+      abilityName: 'EntryAbility',
+      bundleName: 'pressay',
+      uri: 'pressay://purchases',
+    });
+  });
+
+  it.each([true, false])(
+    'retains the review on fallback and manual copy (copied=%s)',
+    async (copied) => {
+      const { controller, session } = await visible();
+      if (!copied) copy.mockRejectedValueOnce(new Error('denied'));
+      session.callbacks.onDone({ text: 'private', quality: 'formatted', partialAsr: true });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(controller.notice.text).toBe('check_dictation\n' + (copied ? 'copied' : 'copyFailed'));
+      expect(controller.recordHistory).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({ text: 'private', status: copied ? 'copied' : 'failed' }),
+      );
+      controller.noticeAction(controller.notice.id);
+      await Promise.resolve();
+      expect(controller.notice.text).toBe('check_dictation\ncopied');
+      expect(controller.recordHistory).toHaveBeenCalledOnce();
+      controller.clearAllNotices();
+    },
+  );
+
+  it.each([true, false])(
+    'restores a detached receipt only for its original login (changed=%s)',
+    async (changed) => {
+      const { controller, session, auth, done } = await visible();
+      controller.keyboardVisible = false;
+      controller.detachedSession = session;
+      copy.mockImplementationOnce(() => {
+        throw new Error('denied');
+      });
+      done();
+      expect(controller.recordHistory).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({ status: 'failed' }),
+      );
+      if (changed) auth.accessToken = 'second';
+      controller.keyboardVisible = true;
+      controller.restoreReceipt();
+      expect(controller.notice?.text).toBe(changed ? undefined : 'copyFailed');
+      expect(controller.pendingReceipt).toBeNull();
+      controller.clearAllNotices();
+    },
+  );
+
+  it('keeps delivery receipts in order ahead of quota updates', async () => {
+    const { controller } = await visible();
+    controller.showNotice('first', 'info', 'delivery');
+    controller.showNotice('low', 'warning', 'quota');
+    controller.showNotice('second', 'info', 'delivery');
+    controller.showNotice('empty', 'warning', 'quota');
+    expect(controller.notice.text).toBe('first');
+    controller.clearNotice();
+    expect(controller.notice.text).toBe('second');
+    controller.clearNotice();
+    expect(controller.notice.text).toBe('empty');
+    controller.clearAllNotices();
+  });
 
   it.each([true, false])('停录计时跨越识别结束，直到编辑器或复制返回 (insert=%s)', async (ok) => {
     const { controller, session, insertText, done } = await visible();
@@ -464,7 +535,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       vi.advanceTimersByTime(1300);
       session.callbacks.onPhase('idle', true);
       done();
-      vi.advanceTimersByTime(1699);
+      vi.advanceTimersByTime(699);
       expect(controller.notice).toBeNull();
       vi.advanceTimersByTime(1);
       expect(controller.notice?.text).toBe('backupSlow');
@@ -490,13 +561,13 @@ describe('HarmonyOS manual clipboard fallback', () => {
     try {
       session.usedQuotaBackup = true;
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(2000);
       expect(controller.notice?.text).toBe('backupTitle\nbackupSlow');
       session.callbacks.onPhase('idle', true);
       expect(controller.notice?.kind).toBe('file-asr');
       controller.clearNotice();
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(2000);
       expect(controller.notice).toBeNull();
       controller.endDeliveryWait(session);
       session.running = false;
@@ -504,7 +575,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       expect(controller.session).not.toBe(session);
       controller.session.callbacks.onStopped();
       controller.endDeliveryWait(session);
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(2000);
       expect(controller.notice?.text).toBe('backupSlow');
     } finally {
       controller.clearAllNotices();
@@ -530,7 +601,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       session.running = false;
       controller.prepareRun(false);
       controller.session.callbacks.onStopped();
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(2000);
       const id = controller.notice.id;
       finish();
       await vi.advanceTimersByTimeAsync(0);
@@ -547,7 +618,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
     vi.useFakeTimers();
     try {
       session.callbacks.onStopped();
-      vi.advanceTimersByTime(2999);
+      vi.advanceTimersByTime(1999);
       session.callbacks.onRetry(false);
       expect(controller.notice?.text).toBe('asrPending');
       vi.advanceTimersByTime(5000);
@@ -565,7 +636,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
       for (const terminal of ['delivered', 'cancelled', 'hidden']) {
         const { controller, session, done } = await visible();
         session.callbacks.onStopped();
-        vi.advanceTimersByTime(2999);
+        vi.advanceTimersByTime(1999);
         if (terminal === 'hidden') controller.clearAllNotices();
         else if (terminal === 'cancelled') session.callbacks.onPhase('idle');
         else {

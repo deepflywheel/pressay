@@ -46,7 +46,10 @@ describe('移动端录音与语音任务', () => {
     expect(semantics).not.toContain('PressayStandbyPresentation');
     expect(semantics).not.toContain('PressayLatestUpdatePump');
     expect(read('src/native/mobile-runtime.ts')).not.toContain('liveActivity');
-    for (const screen of ['src/app/screens/HomeScreen.tsx', 'src/app/screens/SettingsScreen.tsx']) {
+    for (const screen of [
+      'src/app/features/home/HomeScreen.tsx',
+      'src/app/features/settings/SettingsScreen.tsx',
+    ]) {
       expect(read(screen)).not.toContain('mobile.live_activity');
     }
   });
@@ -432,8 +435,8 @@ describe('移动端录音与语音任务', () => {
   });
 
   it('待命采音一次设置即用：没有开关与租约仪式，恢复只提示切回原 App', () => {
-    const home = read('src/app/screens/HomeScreen.tsx');
-    const settings = read('src/app/screens/SettingsScreen.tsx');
+    const home = read('src/app/features/home/HomeScreen.tsx');
+    const settings = read('src/app/features/settings/SettingsScreen.tsx');
 
     expect(existsSync(path.join(mobileRoot, 'src/ui/VoiceStandbySheet.tsx'))).toBe(false);
     expect(home).not.toContain('VoiceStandbySheet');

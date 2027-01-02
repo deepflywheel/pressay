@@ -344,6 +344,9 @@ func checkSwitchTutorialPolicy() {
     // Empty final state: Write the JSON in the same format as the host app's result.json, where null is represented as NSNull.
     let emptyResultJson = try! JSONSerialization.data(withJSONObject: ["text": "", "error": NSNull(), "metadata": NSNull()])
     let emptyResult = (try! JSONSerialization.jsonObject(with: emptyResultJson)) as! [String: Any]
+    require(PressayHistoryFormat.fallbackStatus(copied: true) == "copied", "clipboard success status")
+    require(PressayHistoryFormat.fallbackStatus(copied: false) == "failed", "clipboard failure status")
+    require(PressayKeyboardRunResultPolicy.waitDelay(elapsedMs: 0) == 2, "delivery wait deadline")
     require(PressayKeyboardRunResultPolicy.isEmptyTerminal(text: emptyResult["text"], error: emptyResult["error"]), "JSON null error turned an empty result into a failure")
     require(!PressayKeyboardRunResultPolicy.isEmptyTerminal(text: "", error: "语音服务暂时不可用，请重试"), "failure message swallowed as an empty result")
     require(!PressayKeyboardRunResultPolicy.isEmptyTerminal(text: "你好", error: nil), "delivered text treated as an empty result")
@@ -444,14 +447,16 @@ func checkSwitchTutorialPolicy() {
 );
 
 const sources = [
-  path.join(mobileRoot, 'ios/Shared/PressayNotificationScheduler.swift'),
+  path.join(mobileRoot, 'ios/Shared/Keyboard/PressayNotificationScheduler.swift'),
   path.join(mobileRoot, 'ios/Tests/NotificationSchedulerScenarios.swift'),
   path.join(mobileRoot, 'ios', 'PressayMobile', 'PictureInPictureAppearance.swift'),
   path.join(mobileRoot, 'ios', 'PressayMobile', 'BrowserSignInSecrets.swift'),
+  path.join(mobileRoot, 'ios', 'Shared', 'PressayHistoryFormat.generated.swift'),
+  path.join(mobileRoot, 'ios', 'Shared', 'PressayKeyboardCatalog.generated.swift'),
   path.join(mobileRoot, 'ios', 'Shared', 'PressayRunPhase.generated.swift'),
   path.join(mobileRoot, 'ios', 'Shared', 'PressayMobileSemantics.swift'),
   path.join(mobileRoot, 'ios', 'Shared', 'PressayWirePayloads.swift'),
-  path.join(mobileRoot, 'ios', 'Shared', 'PressayDictionaryObservation.swift'),
+  path.join(mobileRoot, 'ios', 'Shared', 'Dictionary', 'PressayDictionaryObservation.swift'),
   path.join(mobileRoot, 'ios', 'PressayKeyboard', 'PressayWordCount.swift'),
   path.join(mobileRoot, 'ios', 'Tests', 'WordCountFixtures.swift'),
   path.join(mobileRoot, 'ios', 'PressayKeyboard', 'KeyboardSurface.swift'),

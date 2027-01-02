@@ -24,6 +24,31 @@ HarmonyOS ArkTS layer is a port of the Android Kotlin layer, not a wrapper
 around it, so every Android fix to a native behavior needs a matching ArkTS
 change (see [HarmonyOS parity](#harmonyos-parity)).
 
+## Feature boundaries
+
+- Host screens and their tests live together under `src/app/features/<feature>`.
+  `App.tsx` owns routes, and `AppProvider.tsx` coordinates the signed-in session.
+- Android keeps framework entry points in the app package. Related Kotlin
+  files are grouped under `keyboard`, `voice`, `notifications`, `storage` and
+  `dictionary` without changing JVM names or manifest registrations.
+- Swift files used by multiple targets live in `ios/Shared`, including
+  `Keyboard` and `Dictionary`. Keep extension-only UIKit code in `PressayKeyboard`.
+- HarmonyOS keeps editor and lifecycle calls in `ime/ImeController.ts`.
+  Pure receipt rules are in `ime/delivery`, and the notice queue and its
+  localized messages are in `ime/notifications`.
+- All three keyboards use the ordered IDs generated from `src/domain/keyboard-catalog.ts`.
+  The host and IME share the native `packages/word-count` core via Swift, JNI
+  and N-API. Run `pnpm test:word-count-napi` from the mobile workspace on a Mac
+  with Node headers to exercise the production callback on the shared fixtures.
+
+Completed runs record `inserted`, `copied` or `failed` according to delivery.
+Incomplete text retained on interruption can still use `closed`. A manual
+copy retry updates the receipt without appending a second history row.
+The review and copy outcome are combined in the notice only. The clipboard
+and the stored result contain just the text. Upgrades from the Android and
+HarmonyOS keyboards open the host purchase screen. The iOS extension has
+no purchase action.
+
 ## Where new code goes
 
 Decide in this order and stop at the first rule that applies:

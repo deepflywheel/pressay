@@ -37,7 +37,7 @@ describe('移动端与官网投影', () => {
   });
 
   it('移动端数据发送同意页和桌面引导的三项隐私说明各用 Gravity UI 的平台图标，不用 Unicode 符号', () => {
-    const consent = read('src/app/screens/PrivacyConsentScreen.tsx');
+    const consent = read('src/app/features/account/PrivacyConsentScreen.tsx');
     const desktopRoot = path.join(codeRoot, 'apps/desktop');
     const desktopIcons = readFileSync(
       path.join(desktopRoot, 'src/renderer/shared/icons.tsx'),

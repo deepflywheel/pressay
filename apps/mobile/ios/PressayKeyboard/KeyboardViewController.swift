@@ -683,16 +683,17 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   /// Do not display the main text; copy and retry, but do not cross account boundaries, host levels, or security input boundaries.
-  private func showHistoryLandingReceipt(runId: String, text: String, copied: Bool, auth: PressayStore.AuthSnapshot?) {
+  private func showHistoryLandingReceipt(runId: String, text: String, copied: Bool, auth: PressayStore.AuthSnapshot?, review: String? = nil) {
     guard keyboardVisible, !secureInput, ownsResult(auth) else { return }
     let generation = hostSessionGeneration
-    let didCopy = copied
-    showNotice(.landing, text: localized(didCopy ? "delivery_copied" : "delivery_copy_failed"),
+    let outcome = localized(copied ? "delivery_copied" : "delivery_copy_failed")
+    let receipt = [review, outcome].compactMap { $0 }.joined(separator: "\n")
+    showNotice(.landing, text: receipt,
                action: localized("copy_result_action"), seconds: Self.historyLandingReceiptVisibleSeconds,
-               tone: didCopy ? "info" : "warning", key: "landing:\(runId)") { [weak self] in
+               tone: copied && review == nil ? "info" : "warning", key: "landing:\(runId)") { [weak self] in
       guard let self, self.keyboardVisible, !self.secureInput,
             self.hostSessionGeneration == generation, self.ownsResult(auth) else { return }
-      self.showHistoryLandingReceipt(runId: runId, text: text, copied: self.copyResult(text, auth: auth), auth: auth)
+      self.showHistoryLandingReceipt(runId: runId, text: text, copied: self.copyResult(text, auth: auth), auth: auth, review: review)
     }
   }
 
@@ -2640,7 +2641,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           self.liveText = ""
           self.partialText = ""
           self.lastLivePayload = ""
-          self.landResultInHistory(runId: requestId, text: text, mode: mode)
+          self.landResultInHistory(runId: requestId, text: text, mode: mode,
+                                   review: self.reviewMessage(metadata?["truncation"] as? String))
         } else {
           // Oral and translation: The final state is automatically written to the keyboard host during delivery (delivery mobile direct writing).
           // Write only text, do not add carriage returns, and do not send messages to users.
@@ -2664,8 +2666,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           self.partialText = ""
           self.lastLivePayload = ""
           self.resetVoiceControls(feedback: .success, resetAfter: 1.2)
-          if let review = metadata?["truncation"] as? String, ["check_translation", "check_raw", "check_dictation"].contains(review) {
-            self.showNotice(.truncated, text: self.localized(review), action: nil, seconds: Self.readVisibleSeconds)
+          if let review = self.reviewMessage(metadata?["truncation"] as? String) {
+            self.showNotice(.truncated, text: review, action: nil, seconds: Double(PressaySpeechFallback.reviewNoticeMs) / 1_000)
           } else if truncated {
             self.showNotice(.truncated, text: self.localized("microphone_truncated"), action: nil, seconds: Self.readVisibleSeconds)
           }
@@ -3281,21 +3283,23 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private static let rewriteCursorPollSeconds: TimeInterval = 0.02
   private static let rewriteCursorPollAttempts = 50
 
-  /**
-   * Not included in the host’s results (results of commands cannot be restored; `raw_recovery` translated as: “Disappeared from history and sent a receipt. Events were reported based on the actual occurrence location.”)
-   *: First, copy the actual results, then record the saved results based on historical data.
-   */
-  private func landResultInHistory(runId: String, text: String, mode: PressayCommandModePolicy.HistoryMode) {
+  private func reviewMessage(_ key: String?) -> String? {
+    guard let key, ["check_translation", "check_raw", "check_dictation"].contains(key) else { return nil }
+    return localized(key)
+  }
+
+  private func landResultInHistory(runId: String, text: String, mode: PressayCommandModePolicy.HistoryMode,
+                                   review: String? = nil) {
     let resultAuth = stashedAuth
     let copied = copyResult(text, auth: resultAuth)
     // The drop point depends on the backend storage results; the required run status is gathered at this moment, and the results will be reported after they reach the main thread.
     let target = runTerminalTarget()
-    landInHistory(runId: runId, text: text, mode: mode) { saved in
+    appendHistoryLine(runId: runId, status: PressayHistoryFormat.fallbackStatus(copied: copied), text: text, mode: mode) { saved in
       Self.reportRunTerminal(name: copied ? "run_editable_clipboard" : saved ? "run_editable_history" : "run_editable_failed",
                              reason: copied || saved ? nil : "clipboard_write_failed", target: target)
     }
     resetVoiceControls(feedback: .idle)
-    showHistoryLandingReceipt(runId: runId, text: text, copied: copied, auth: resultAuth)
+    showHistoryLandingReceipt(runId: runId, text: text, copied: copied, auth: resultAuth, review: review)
   }
 
   /// Two modes of treating spoken words as main text in the history line: translation noted separately in `inputMode`.
