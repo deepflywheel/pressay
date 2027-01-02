@@ -1725,8 +1725,8 @@ describe('移动端完整录音恢复', () => {
     await run.stop();
     const wait = snapshots.at(-1)?.deliveryWait;
     expect(wait?.quota).toBe(true);
-    expect(wait?.deadlineMs).toBeGreaterThanOrEqual(beforeStop + 3000);
-    expect(wait?.deadlineMs).toBeLessThanOrEqual(Date.now() + 3000);
+    expect(wait?.deadlineMs).toBeGreaterThanOrEqual(beforeStop + 2000);
+    expect(wait?.deadlineMs).toBeLessThanOrEqual(Date.now() + 2000);
     const socket = await readySocket();
 
     expect(snapshots.at(-1)?.speechFallback).toBeFalsy();
@@ -2155,7 +2155,7 @@ describe('移动端网络降级竞速', () => {
     await outcome;
   });
 
-  it('waits three seconds, then offers a single cancellable retry at the common deadline', async () => {
+  it('waits two seconds, then offers a single cancellable retry at the common deadline', async () => {
     const recording = recordingForRun();
     const snapshots: VoiceRunSnapshot[] = [];
     vi.spyOn(recording, 'prepareRetry').mockResolvedValue(true);
@@ -2173,12 +2173,12 @@ describe('移动端网络降级竞速', () => {
     vi.useFakeTimers();
     try {
       await run.stop();
-      await vi.advanceTimersByTimeAsync(2999);
+      await vi.advanceTimersByTimeAsync(1999);
       expect(recording.recover).toHaveBeenCalledOnce();
       expect(snapshots.some((item) => item.speechFallback)).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(snapshots.at(-1)?.speechFallback).toBe(true);
-      await vi.advanceTimersByTimeAsync(12000);
+      await vi.advanceTimersByTimeAsync(13000);
       expect(snapshots.at(-1)?.retryState).toBe('ready');
       expect(recording.cancelRecovery).toHaveBeenCalledOnce();
       void run.retryFile();

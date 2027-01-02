@@ -68,7 +68,7 @@ describe('引导进度', () => {
 
   it('引导没有返回：屏上不设返回入口，浏览位置只经 moveTo 向前，且语言步骤只看设备进度', () => {
     const source = readFileSync(
-      path.join(process.cwd(), 'src/app/screens/OnboardingScreen.tsx'),
+      path.join(process.cwd(), 'src/app/features/onboarding/OnboardingScreen.tsx'),
       'utf8',
     );
 

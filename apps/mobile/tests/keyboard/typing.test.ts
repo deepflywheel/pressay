@@ -225,38 +225,28 @@ describe('打字键盘与输入法引擎', () => {
     expect(switcher).toContain('<Icon name="waveform"');
   });
 
-  it('两端键盘只认目录里的打字键盘：原生 id 集合与 JS 目录逐条一致（内建键盘目录）', () => {
-    const catalogIds = KEYBOARD_CATALOG.map((item) => item.entry.id).sort();
-    // Collect multiple lines of text: from the start of the marker to the closing parenthesis.
-    const idsIn = (source: string, marker: string): string[] =>
-      [
-        ...((code(source).split(marker)[1] ?? '').split(/[\])]/u)[0] ?? '').matchAll(
-          /"(ime:[^"]+)"/gu,
-        ),
-      ]
-        .map((match) => match[1])
-        .sort();
-    // The list is only rewritten when the host app starts again; the deleted directory still exists in device.json until then, and the keyboard must remove it itself.
-    const ios = read('ios/PressayKeyboard/KeyboardSurface.swift');
-
-    expect(idsIn(ios, 'static let catalogTypingOrder: [String] =')).toEqual(catalogIds);
-    // iOS requires consistency in order: when full access is not enabled, the default keyboard is displayed in the system language; when only language matching is performed, the first item in the directory is selected.
-    const iosOrder = [
-      ...(
-        (code(ios).split('static let catalogTypingOrder: [String] =')[1] ?? '').split(']')[0] ?? ''
-      ).matchAll(/"(ime:[^"]+)"/gu),
-    ].map((match) => match[1]);
-
-    expect(iosOrder).toEqual(KEYBOARD_CATALOG.map((item) => item.entry.id));
-    expect(code(ios)).toContain('static let catalogTypingIds = Set(catalogTypingOrder)');
-    expect(code(ios)).toContain(
+  it('projects the ordered catalog into all native keyboard readers', () => {
+    const paths = [
+      'ios/Shared/PressayKeyboardCatalog.generated.swift',
+      'android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardCatalog.generated.kt',
+      'harmony/entry/src/main/ets/generated/PressayKeyboardCatalog.generated.ts',
+    ];
+    for (const path of paths) {
+      const ids = [...code(read(path)).matchAll(/["'](ime:[^"']+)["']/gu)].map((match) => match[1]);
+      expect(ids).toEqual(KEYBOARD_CATALOG.map((item) => item.entry.id));
+    }
+    const ios = code(read('ios/PressayKeyboard/KeyboardSurface.swift'));
+    expect(ios).toContain('static let catalogTypingOrder = PressayKeyboardCatalog.typingOrder');
+    expect(ios).toContain('static let catalogTypingIds = Set(catalogTypingOrder)');
+    expect(ios).toContain(
       'guard kind == .voice || Self.catalogTypingIds.contains(id) else { return nil }',
     );
-    const android = read(
-      'android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt',
+    expect(
+      code(read('android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt')),
+    ).toContain('KNOWN_TYPING_IDS = PressayKeyboardCatalog.typingIds');
+    expect(code(read('harmony/entry/src/main/ets/ime/ImeController.ts'))).toContain(
+      'KNOWN_TYPING_IDS.has(raw)',
     );
-
-    expect(idsIn(android, 'private val KNOWN_TYPING_IDS = setOf(')).toEqual(catalogIds);
   });
 
   it('未开启完全访问时键盘恒能打字：读侧推导、不落盘、四级取值', () => {
@@ -413,9 +403,9 @@ describe('打字键盘与输入法引擎', () => {
   });
 
   it('键盘增删排序只在主 App 的键盘页，且关于页不暴露断链', () => {
-    const settings = read('src/app/screens/SettingsScreen.tsx');
-    const keyboards = read('src/app/screens/KeyboardsScreen.tsx');
-    const about = read('src/app/screens/AboutScreen.tsx');
+    const settings = read('src/app/features/settings/SettingsScreen.tsx');
+    const keyboards = read('src/app/features/settings/KeyboardsScreen.tsx');
+    const about = read('src/app/features/settings/AboutScreen.tsx');
     const primitives = read('src/ui/primitives.tsx');
 
     // manage: Management is only completed on the "Keyboard" page. Deletion and sorting are not available within the keyboard extension.
@@ -438,7 +428,7 @@ describe('打字键盘与输入法引擎', () => {
     expect(settings).not.toContain('title="音频"');
     expect(settings).not.toContain('mobile.permission.microphone.row_title');
     expect(settings).not.toContain('我为什么需要切换应用程序？');
-    expect(read('src/app/screens/HomeScreen.tsx')).toContain(
+    expect(read('src/app/features/home/HomeScreen.tsx')).toContain(
       '<MicrophonePage denied={denied} onPress={recoverMicrophone} />',
     );
     // Account Common List: The third translation language page of the language partition, with additions and deletions sorted only on that page.
@@ -478,7 +468,7 @@ describe('打字键盘与输入法引擎', () => {
     expect(languageGroup).toContain('description={punctuation.label}');
     expect(languageGroup).not.toContain('styles.caption');
     expectSourceToContain(settings, '<Sheet description="选择用户界面中使用的语言。"');
-    expect(read('src/app/screens/TranslationLanguagesScreen.tsx')).toContain(
+    expect(read('src/app/features/settings/TranslationLanguagesScreen.tsx')).toContain(
       'mobile.translation.settings_caption',
     );
     expect(settings).not.toContain('title="语言变体"');

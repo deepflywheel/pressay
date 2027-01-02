@@ -9,6 +9,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressayVoiceSemanticsTest {
+  @Test fun deliveryOutcomesAndWaitDeadlineMatchTheOtherKeyboards() {
+    assertEquals("copied", PressayHistoryFormat.fallbackStatus(true))
+    assertEquals("failed", PressayHistoryFormat.fallbackStatus(false))
+    assertEquals(2000L, PressaySpeechFallback.WAIT_NOTICE_MS)
+    assertEquals(20000L, PressaySpeechFallback.TERMINAL_TIMEOUT_MS)
+  }
+
   @Test fun runFailuresKeepStructuredCausesAcrossVoiceAndRewrite() {
     for (command in listOf(false, true)) {
       fun reason(action: PressayClientAction, status: Int) =

@@ -99,14 +99,6 @@ enum TextInjector {
   // Main queue only. A cancel command retires its reader-thread flag immediately.
   private static var waitingForFn: [String: () -> Void] = [:]
 
-  /**
-   * Waiting for the target to pick up the transfer text. Currently, the target is often stuck trying to obtain clipboard data from this process, and there is a callback to hand over the data.
-   * To be executed on the main thread of this process: Any AX queries for targets on the main thread must wait until timeout
-   * "Write path". It was observed that the Claude desktop version sends a focus notification when ⌘V is used, and there were three queries during the focus observation.
-   * Each level takes 0.25 seconds, and the text takes 0.77 seconds to appear on the screen. Therefore, the focus during the waiting period is delayed until after the reading.
-   */
-  static var isAwaitingRead: Bool { deferred?.state == .waiting }
-
   private final class DeferredPaste: NSObject, NSPasteboardItemDataProvider {
     enum State { case waiting, read, abandoned }
 
@@ -150,9 +142,6 @@ enum TextInjector {
         activity.finish()
       }
       completion(outcome, timing)
-      // Postpone focus refresh during waiting period; must be asynchronous: the callback is still being executed before the text is handed over during reading.
-      // Synchronous querying of the target leads back to mutual waiting.
-      DispatchQueue.main.async { HostInputFocusObserver.shared.resumeAfterPaste() }
     }
 
     func pasteboard(

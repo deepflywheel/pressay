@@ -45,7 +45,7 @@ describe('移动端品牌资源与启动界面', () => {
     expect(launchScreen).not.toMatch(/text="Pressay"|PressayMobile|Powered by React Native/u);
     expect(router).toContain('if (!ready) return <KeyboardHandoffScreen />');
     expect(router).toContain('if (!preferencesSettled) return <KeyboardHandoffScreen />');
-    const handoff = read('src/app/screens/KeyboardHandoffScreen.tsx');
+    const handoff = read('src/app/features/onboarding/KeyboardHandoffScreen.tsx');
     expect(handoff).toContain('<BrandMark size={MARK_SIZE} />');
     expect(handoff).toContain('<Wordmark height={NAME_HEIGHT} />');
     expect(router).not.toContain('style={styles.loadingWordmark}>Pressay');

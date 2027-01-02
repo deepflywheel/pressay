@@ -53,7 +53,7 @@ class PressayKeyboardService :
   PressayKeyboardActions {
 
   /** The fallback result is only available in memory for short-term replication retries; no persistence of history is maintained. */
-  private data class HistoryLanding(val runId: String, val ownerId: String, val text: String, val action: PressayRunMode, val copied: Boolean)
+  private data class HistoryLanding(val runId: String, val ownerId: String, val text: String, val action: PressayRunMode, val copied: Boolean, val review: Int?)
 
   /** 1.2 seconds after writing success (same as iOS): The capsule reports success, and RN takes the progress of organizing the capsule with it, without any text. */
   private var succeededShowing = false
@@ -532,14 +532,15 @@ class PressayKeyboardService :
     action: PressayRunMode,
     selection: String? = null,
     instruction: String? = null,
+    review: Int? = null,
     landed: (copied: Boolean, saved: Boolean) -> Unit
   ) {
     val owner = runOwnerId ?: return landed(false, false)
     if (owner != store.ownerId() || secureInput) return landed(false, false)
     val copied = copyResult(text)
     if (copied) recordDictionaryUsage(runId, text)
-    appendHistory(runId, "closed", text, null, action, selection, instruction) { saved -> landed(copied, saved) }
-    val landing = HistoryLanding(runId, owner, text, action, copied)
+    appendHistory(runId, PressayHistoryFormat.fallbackStatus(copied), text, null, action, selection, instruction) { saved -> landed(copied, saved) }
+    val landing = HistoryLanding(runId, owner, text, action, copied, review)
     if (keyboardVisible && !voiceDetachedFromUi) {
       showLandingReceipt(landing)
     } else {
@@ -1186,6 +1187,12 @@ class PressayKeyboardService :
     val id = runId
     val mode = voiceRunMode
     val connection = currentInputConnection
+    val review = when {
+      !outcome.partialAsr -> null
+      mode == PressayRunMode.TRANSLATION -> R.string.check_translation
+      outcome.quality == "raw_recovery" -> R.string.check_raw
+      else -> R.string.check_dictation
+    }
     val committed = PressayTranslationTargets.writesHost(mode, outcome.quality) && PressayDetachedDeliveryPolicy.canCommitDirect(
       keyboardVisible = keyboardVisible,
       detachedFromUi = voiceDetachedFromUi,
@@ -1211,13 +1218,8 @@ class PressayKeyboardService :
       resetVoice(tr(R.string.status_inserted))
       // The interrupted session will be recorded as usual, and the receipt description will be spoken out here.
       // The text has been written in, not a failure. The same position shows a warning receipt.
-      if (outcome.partialAsr && surfaceVisible) {
-        val label = when {
-          outcome.quality == "raw_recovery" -> R.string.check_raw
-          mode == PressayRunMode.TRANSLATION -> R.string.check_translation
-          else -> R.string.check_dictation
-        }
-        showNotice(NoticeKind.TRUNCATED, tr(label), null, PressaySpeechFallback.REVIEW_NOTICE_MS)
+      if (review != null && surfaceVisible) {
+        showNotice(NoticeKind.TRUNCATED, tr(review), null, PressaySpeechFallback.REVIEW_NOTICE_MS)
       } else if (outcome.microphoneTruncated && surfaceVisible) {
         showNotice(NoticeKind.TRUNCATED, tr(R.string.status_microphone_truncated), null, FAILURE_NOTICE_MS)
       }
@@ -1225,7 +1227,7 @@ class PressayKeyboardService :
     }
     val target = runTerminalTarget()
     if (id != null) {
-      landInHistory(id, refinedText, mode) { copied, saved -> reportLanding(copied, saved, target) }
+      landInHistory(id, refinedText, mode, review = review) { copied, saved -> reportLanding(copied, saved, target) }
     } else {
       reportRunTerminal("run_editable_failed", reason = "clipboard_write_failed", target = target)
     }
@@ -1744,10 +1746,12 @@ class PressayKeyboardService :
     val generation = hostSessionGeneration
     showNotice(
       NoticeKind.LANDING,
-      tr(if (landing.copied) R.string.delivery_copied else R.string.delivery_copy_failed),
+      listOfNotNull(landing.review?.let { tr(it) },
+        tr(if (landing.copied) R.string.delivery_copied else R.string.delivery_copy_failed)
+      ).joinToString("\n"),
       tr(R.string.action_copy_result),
       LANDING_RECEIPT_VISIBLE_MS,
-      tone = if (landing.copied) "info" else "warning",
+      tone = if (landing.copied && landing.review == null) "info" else "warning",
       key = "landing:${landing.runId}"
     ) { if (generation == hostSessionGeneration) copyLanding(landing) }
   }
@@ -2440,41 +2444,7 @@ class PressayKeyboardService :
     )
 
     /** The typing keyboard ID is already implemented in the directory; only the ID outside the directory is omitted in that line. */
-    private val KNOWN_TYPING_IDS = setOf(
-      "ime:en-US:qwerty",
-      "ime:zh-CN:pinyin-qwerty",
-      "ime:nl-NL:qwerty",
-      "ime:es-ES:qwerty",
-      "ime:es-MX:qwerty",
-      "ime:id-ID:qwerty",
-      "ime:pt-PT:qwerty",
-      "ime:pt-BR:qwerty",
-      "ime:fr-FR:azerty",
-      "ime:fr-CA:qwerty",
-      "ime:ru-RU:jcuken",
-      "ime:de-DE:qwertz",
-      "ime:hr:qwerty",
-      "ime:hu:qwerty",
-      "ime:et:qwerty",
-      "ime:fi:qwerty",
-      "ime:it:qwerty",
-      "ime:lv-LV:qwerty",
-      "ime:lt-LT:qwerty",
-      "ime:ms-MY:qwerty",
-      "ime:nb-NO:qwerty",
-      "ime:pl-PL:qwerty",
-      "ime:bg:standard",
-      "ime:ca:qwerty",
-      "ime:da:qwerty",
-      "ime:ro-RO:qwerty",
-      "ime:sk-SK:qwerty",
-      "ime:sl-SI:qwerty",
-      "ime:sr-RS:qwerty",
-      "ime:sv-SE:qwerty",
-      "ime:sw-KE:qwerty",
-      "ime:tr-TR:qwerty",
-      "ime:uk-UA:jcuken"
-    )
+    private val KNOWN_TYPING_IDS = PressayKeyboardCatalog.typingIds
 
     /** Schema with full key binding, same value as iOS `KeyboardEntry.engineSchema`. */
     private const val IME_SCHEMA = "zh_hans_pinyin"

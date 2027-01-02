@@ -63,6 +63,9 @@
 		A3B516000000000000000002 /* BrowserSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B516000000000000000001 /* BrowserSignIn.swift */; };
 		A3B516000000000000000012 /* BrowserSignInSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B516000000000000000011 /* BrowserSignInSecrets.swift */; };
 		A3B516000000000000000013 /* BrowserSignInSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B516000000000000000011 /* BrowserSignInSecrets.swift */; };
+		AB972C1C9234424C9FAAFF0A /* PressayKeyboardCatalog.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB04FA22760B457291ED28B8 /* PressayKeyboardCatalog.generated.swift */; };
+		ABB860C0DACC4EE981AB1074 /* PressayKeyboardCatalog.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB04FA22760B457291ED28B8 /* PressayKeyboardCatalog.generated.swift */; };
+		ABE52A85918C47759631F9E8 /* PressayKeyboardCatalog.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB04FA22760B457291ED28B8 /* PressayKeyboardCatalog.generated.swift */; };
 		B2C0AG17000000000000A102 /* PressayAppStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0AG17000000000000A101 /* PressayAppStrings.swift */; };
 		B2C0AG17000000000000A202 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = B2C0AG17000000000000A201 /* Localizable.strings */; };
 		B2C0AG17000000000000B002 /* PressayAppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0AG17000000000000B001 /* PressayAppGroup.swift */; };
@@ -133,8 +136,8 @@
 		00E356ED1AD99517003FC88C /* PressayMobileTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PressayMobileTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		00E356ED1AD99517003FC88D /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
 		00E356ED1AD99517003FC890 /* PressayWirePayloads.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayWirePayloads.swift; path = Shared/PressayWirePayloads.swift; sourceTree = SOURCE_ROOT; };
-		00E356ED1AD99517003FC899 /* PressayKeyboardCaptureLifecycle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayKeyboardCaptureLifecycle.swift; path = Shared/PressayKeyboardCaptureLifecycle.swift; sourceTree = SOURCE_ROOT; };
-		00E356ED1AD99517003FC8A1 /* PressayKeyboardFailurePresentation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayKeyboardFailurePresentation.swift; path = Shared/PressayKeyboardFailurePresentation.swift; sourceTree = SOURCE_ROOT; };
+		00E356ED1AD99517003FC899 /* PressayKeyboardCaptureLifecycle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayKeyboardCaptureLifecycle.swift; path = Shared/Keyboard/PressayKeyboardCaptureLifecycle.swift; sourceTree = SOURCE_ROOT; };
+		00E356ED1AD99517003FC8A1 /* PressayKeyboardFailurePresentation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayKeyboardFailurePresentation.swift; path = Shared/Keyboard/PressayKeyboardFailurePresentation.swift; sourceTree = SOURCE_ROOT; };
 		0620A4EA9C1B8620BEEE916B /* KeyboardDefaults.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardDefaults.swift; sourceTree = "<group>"; };
 		07E584B6641E78B61B7D053A /* Pods-PressayMobile-PressayKeyboard.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-PressayMobile-PressayKeyboard.release.xcconfig"; path = "Target Support Files/Pods-PressayMobile-PressayKeyboard/Pods-PressayMobile-PressayKeyboard.release.xcconfig"; sourceTree = "<group>"; };
 		0B08BF0A3B736243148BB5DE /* PressayMobileRuntimeBridge.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = PressayMobileRuntimeBridge.m; path = PressayMobile/PressayMobileRuntimeBridge.m; sourceTree = "<group>"; };
@@ -173,12 +176,13 @@
 		8AA05DBB4F5CC2A0E85CD4C8 /* account.sql */ = {isa = PBXFileReference; includeInIndex = 1; name = account.sql; path = "../../../packages/local-storage/sqlite/account.sql"; sourceTree = "<group>"; };
 		9E192CAC262D688E8550FC2A /* PressayWordCount.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PressayWordCount.swift; sourceTree = "<group>"; };
 		A10000000000000000000001 /* PressayMobileSemantics.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayMobileSemantics.swift; path = Shared/PressayMobileSemantics.swift; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000011 /* PressayDictionaryObservation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayDictionaryObservation.swift; path = Shared/PressayDictionaryObservation.swift; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000011 /* PressayDictionaryObservation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayDictionaryObservation.swift; path = Shared/Dictionary/PressayDictionaryObservation.swift; sourceTree = SOURCE_ROOT; };
 		A2A916000000000000000001 /* PictureInPictureAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressayMobile/PictureInPictureAppearance.swift; sourceTree = "<group>"; };
 		A2A917000000000000000001 /* PictureInPictureGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressayMobile/PictureInPictureGuide.swift; sourceTree = "<group>"; };
 		A2A9170000000000000058A1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A3B516000000000000000001 /* BrowserSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressayMobile/BrowserSignIn.swift; sourceTree = "<group>"; };
 		A3B516000000000000000011 /* BrowserSignInSecrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressayMobile/BrowserSignInSecrets.swift; sourceTree = "<group>"; };
+		AB04FA22760B457291ED28B8 /* PressayKeyboardCatalog.generated.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayKeyboardCatalog.generated.swift; path = Shared/PressayKeyboardCatalog.generated.swift; sourceTree = "<group>"; };
 		AE18F31F6F01CA93F7A822E2 /* PressayRime.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = PressayRime.h; path = cpp/PressayRime.h; sourceTree = "<group>"; };
 		B0B8D7BB1CE0DE297939B48D /* libPods-PressayMobile-PressayKeyboard.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-PressayMobile-PressayKeyboard.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2C0AG17000000000000A101 /* PressayAppStrings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayAppStrings.swift; path = PressayMobile/PressayAppStrings.swift; sourceTree = "<group>"; };
@@ -201,7 +205,7 @@
 		D1D39310C625388AAF625003 /* KeyboardReactSetup.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KeyboardReactSetup.h; sourceTree = "<group>"; };
 		D35A9C010000000000000001 /* PressayDesignColors.generated.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PressayDesignColors.generated.swift; sourceTree = "<group>"; };
 		DD5EE270A8B0B247D7433EE8 /* zh-Hans */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "PressayMobile/zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
-		DFA400000000000000000001 /* PressayNotificationScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PressayNotificationScheduler.swift; path = Shared/PressayNotificationScheduler.swift; sourceTree = SOURCE_ROOT; };
+		DFA400000000000000000001 /* PressayNotificationScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PressayNotificationScheduler.swift; path = Shared/Keyboard/PressayNotificationScheduler.swift; sourceTree = SOURCE_ROOT; };
 		DFA400000000000000000045 /* WordCountFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WordCountFixtures.swift; path = Tests/WordCountFixtures.swift; sourceTree = SOURCE_ROOT; };
 		DFA400000000000000000046 /* cases.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = cases.json; path = "../../../packages/word-count/fixtures/cases.json"; sourceTree = SOURCE_ROOT; };
 		E237679AA839006124850D31 /* PressayRimeEngine.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PressayRimeEngine.h; sourceTree = "<group>"; };
@@ -372,6 +376,7 @@
 				3F59622592C9094C113E97FA /* ime */,
 				42242444AF513C07842A5384 /* PressayAccountDatabase.swift */,
 				4904FA22760B457291ED28B8 /* PressayHistoryFormat.generated.swift */,
+				AB04FA22760B457291ED28B8 /* PressayKeyboardCatalog.generated.swift */,
 				8AA05DBB4F5CC2A0E85CD4C8 /* account.sql */,
 				12FBEF5A512788C151C47FFC /* PressayContextSealer.swift */,
 			);
@@ -786,6 +791,7 @@
 				00E356ED1AD99517003FC8A2 /* PressayKeyboardFailurePresentation.swift in Sources */,
 				911010E11BCFF75A3B3A00DA /* PressayAccountDatabase.swift in Sources */,
 				EC972C1C9234424C9FAAFF0A /* PressayHistoryFormat.generated.swift in Sources */,
+				AB972C1C9234424C9FAAFF0A /* PressayKeyboardCatalog.generated.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -815,6 +821,7 @@
 				468CD04A5B14E4E43CCA80B8 /* PressayWordCount.swift in Sources */,
 				8D34C46171AD3A5AB795C03F /* PressayAccountDatabase.swift in Sources */,
 				64E52A85918C47759631F9E8 /* PressayHistoryFormat.generated.swift in Sources */,
+				ABE52A85918C47759631F9E8 /* PressayKeyboardCatalog.generated.swift in Sources */,
 				7BCD59E2AE578D7DA077D3D4 /* PressayContextSealer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -849,6 +856,7 @@
 				22968F651F8CB4F3E6207014 /* PressayKeyboardModules.mm in Sources */,
 				C11EECAF33B0EB1890BB12C8 /* PressayAccountDatabase.swift in Sources */,
 				CCB860C0DACC4EE981AB1074 /* PressayHistoryFormat.generated.swift in Sources */,
+				ABB860C0DACC4EE981AB1074 /* PressayKeyboardCatalog.generated.swift in Sources */,
 				A3B157FFD5ABE75978F832D3 /* PressayContextSealer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

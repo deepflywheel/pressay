@@ -171,3 +171,21 @@ it('鸿蒙首次取票拒绝不能转文件，接续仅在明确拒绝或允许�
   expect(ticketAllowsFile(503, 'upstream_unavailable', false)).toBe(true);
   expect(ticketAction(401, 'upstream_unavailable')).toBe('reauth');
 });
+
+it('arms the non-segmented watchdog once, when stop goes on the wire', async () => {
+  vi.useFakeTimers();
+  const voice = await session('command');
+  Object.assign(voice, {
+    pressayReady: true,
+    sendText: vi.fn(),
+    notifyStopped: vi.fn(),
+    fail: vi.fn(),
+  });
+  voice.sendStop();
+  expect(voice.sendText).toHaveBeenCalledWith({ type: 'stop' });
+  await vi.advanceTimersByTimeAsync(19999);
+  voice.sendStop();
+  expect(voice.fail).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(voice.fail).toHaveBeenCalledExactlyOnceWith('refineTimeout', 'timeout');
+});
