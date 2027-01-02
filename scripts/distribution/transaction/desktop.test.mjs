@@ -103,7 +103,7 @@ test('Windows 准备只接受描述唯一 Universal 安装器、带 blockmap 与
   }
 });
 
-test('桌面共用一条版本线：必须高于两个平台已激活版本，同版本目录只能归属当前候选', () => {
+test('Desktop targets must advance and cannot overwrite another candidate', () => {
   const head = 'a'.repeat(40);
   const claims = {
     macos: { activated: '1.0.0-beta.2', owner: null },
@@ -146,6 +146,60 @@ test('桌面共用一条版本线：必须高于两个平台已激活版本，�
       assertClientVersions('1.0.1', head, { ...claims, windows: { activated: '', owner: null } }),
     /Windows/,
   );
+});
+
+test('Only an unchanged desktop peer may already be active at the candidate version', () => {
+  const head = 'a'.repeat(40);
+  const version = '1.8.6';
+  for (const [target, peer] of [
+    ['windows', 'macos'],
+    ['macos', 'windows'],
+  ]) {
+    const scope = releaseScope(target);
+    const claims = {
+      [peer]: { activated: version, owner: head },
+      [target]: { activated: '1.6.0', owner: null },
+    };
+    assert.doesNotThrow(() => assertClientVersions(version, head, claims, scope));
+    for (const owner of [null, '', 'unowned', 'b'.repeat(40)]) {
+      assert.throws(
+        () =>
+          assertClientVersions(
+            version,
+            head,
+            {
+              ...claims,
+              [peer]: { activated: version, owner },
+            },
+            scope,
+          ),
+        /源码/,
+      );
+    }
+    assert.throws(() => assertClientVersions('1.8.5', head, claims, scope));
+    assert.throws(() =>
+      assertClientVersions(
+        version,
+        head,
+        {
+          ...claims,
+          [target]: { activated: version, owner: head },
+        },
+        scope,
+      ),
+    );
+    assert.throws(() =>
+      assertClientVersions(
+        version,
+        head,
+        {
+          ...claims,
+          [target]: { activated: '1.6.0', owner: 'c'.repeat(40) },
+        },
+        scope,
+      ),
+    );
+  }
 });
 
 test('Android can follow a desktop release at the same version without reusing its claim', () => {

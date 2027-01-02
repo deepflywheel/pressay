@@ -234,7 +234,38 @@ function versionOwner(storeRoot, version) {
   return store().any(`${storeRoot}/${version}/`) ? 'unowned' : null;
 }
 
-/** Desktop releases reserve both desktop version lines. Android reserves only its own. */
+// A staged desktop release may include changes to release checks and the Android build number.
+// Compare committed inputs, never the working tree. Missing history must fail closed.
+function sameDesktopSource(owner, head) {
+  if (!/^[a-f0-9]{40}$/u.test(owner) || !/^[a-f0-9]{40}$/u.test(head)) return false;
+  if (owner === head) return true;
+  try {
+    run('git', ['merge-base', '--is-ancestor', owner, head], { capture: true });
+    run(
+      'git',
+      [
+        'diff',
+        '--quiet',
+        '--no-ext-diff',
+        '--ignore-submodules=none',
+        owner,
+        head,
+        '--',
+        '.',
+        ':(exclude)apps/mobile/android/app/build.gradle',
+        ':(exclude)scripts/distribution/publish-release.mjs',
+        ':(exclude)scripts/distribution/transaction/desktop.test.mjs',
+        ':(exclude)scripts/distribution/transaction/preflight.mjs',
+      ],
+      { capture: true },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Only the already active desktop peer can share this version. */
 export function assertClientVersions(
   version,
   head,
@@ -246,6 +277,11 @@ export function assertClientVersions(
     if (desktopPlatforms.includes(platform) ? !desktop : !scope[platform]) continue;
     const { label, firstReleaseAllowed } = clientTargets[platform];
     const { activated, owner } = claims[platform] ?? {};
+    if (desktopPlatforms.includes(platform) && !scope[platform] && activated === version) {
+      if (!sameDesktopSource(owner, head))
+        throw new Error(`${label} ${version} 无法确认与本轮桌面源码一致，禁止同版补发`);
+      continue;
+    }
     if (owner && owner !== head)
       throw new Error(`${label} ${version} 已由其他候选准备，版本号不得复用`);
     if (!activated && firstReleaseAllowed) continue;

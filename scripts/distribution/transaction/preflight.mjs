@@ -195,7 +195,7 @@ export function releaseChecks(
     checks.push({
       name: '客户端版本号可用',
       blocking: true,
-      fix: '版本目录已被其他候选占用或不高于已激活版本时，升版本号后重新 init。',
+      fix: '检查目标平台版本递增、目录归属及另一桌面平台的版本。同版补发须验证桌面源码一致。',
       run: () => deps.clientVersions(version, head, scope),
     });
   }
