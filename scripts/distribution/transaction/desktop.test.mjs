@@ -148,6 +148,25 @@ test('桌面共用一条版本线：必须高于两个平台已激活版本，�
   );
 });
 
+test('Android can follow a desktop release at the same version without reusing its claim', () => {
+  const head = 'a'.repeat(40);
+  const version = '1.8.6';
+  const claims = {
+    macos: { activated: version, owner: 'b'.repeat(40) },
+    windows: { activated: '1.6.0', owner: null },
+    android: { activated: '1.8.1', owner: null },
+  };
+  const android = releaseScope('android');
+  assert.doesNotThrow(() => assertClientVersions(version, head, claims, android));
+  for (const selection of ['macos', 'windows', 'windows,android']) {
+    assert.throws(() => assertClientVersions(version, head, claims, releaseScope(selection)), /macOS/);
+  }
+  for (const conflict of [{ activated: version }, { owner: 'c'.repeat(40) }]) {
+    const taken = { ...claims, android: { ...claims.android, ...conflict } };
+    assert.throws(() => assertClientVersions(version, head, taken, android), /Android/);
+  }
+});
+
 test('Android 只在范围内核对版本线：首次发布没有已激活版本也放行，此后必须更高且同版本目录归属当前候选', () => {
   const head = 'a'.repeat(40);
   const desktop = {
