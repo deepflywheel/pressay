@@ -75,7 +75,7 @@ describe('鼠标跨屏锚定', () => {
     expect(hostGateway.surfaceDisplay().id).toBe(SECONDARY.id);
     expect(nativeHelper.anchorBounds).not.toHaveBeenCalled();
     expect(windowManager.syncSurfacesToAnchor).toHaveBeenCalled();
-    expect(nativeHelper.watchSystemBar).toHaveBeenCalledWith(SECONDARY.bounds);
+    expect(nativeHelper.watchSystemBar).toHaveBeenCalledWith(SECONDARY.bounds, expect.any(Number));
   });
 
   it('每 100ms 跟随跨屏，同屏鼠标移动不触发窗口迁移', async () => {
@@ -144,16 +144,58 @@ describe('鼠标跨屏锚定', () => {
 
     expect(registered).toBeDefined();
     windowManager.syncSurfacesToAnchor.mockClear();
-    (registered![1] as (occupancy: { occupied: boolean; top: number | null }) => void)({
-      occupied: true,
-      top: 941,
-    });
+    (registered![1] as (occupancy: { occupied: boolean; top: number | null }, id: number) => void)(
+      {
+        occupied: true,
+        top: 942,
+      },
+      nativeHelper.watchSystemBar.mock.calls[0]![1],
+    );
 
-    expect(hostGateway.systemBarTop()).toBe(941);
+    expect(hostGateway.systemBarTop()).toBe(942);
     expect(windowManager.syncSurfacesToAnchor).toHaveBeenCalled();
     anchor.stop();
 
     expect(nativeHelper.off).toHaveBeenCalledWith('system-bar', registered![1]);
+  });
+
+  it.each(['win32', 'darwin'])('rejects late system bar pushes on %s', async (platform) => {
+    const original = process.platform;
+    Object.defineProperty(process, 'platform', { value: platform });
+    try {
+      if (platform === 'win32') {
+        screen.dipToScreenRect.mockImplementation((_window, rect) => ({
+          ...rect,
+          x: rect.x * 2,
+          width: rect.width * 2,
+          height: rect.height * 2,
+        }));
+        screen.screenToDipRect.mockImplementation((_window, rect) => ({ ...rect, y: rect.y / 2 }));
+      }
+      anchor.start();
+      await settle();
+      const listener = nativeHelper.on.mock.calls.find(([event]) => event === 'system-bar')![1];
+      const oldId = nativeHelper.watchSystemBar.mock.calls[0]![1];
+      if (platform === 'win32') {
+        listener({ occupied: true, top: 2000 }, oldId);
+        expect(screen.screenToDipRect).toHaveBeenCalledWith(null, {
+          x: -3840,
+          y: 2000,
+          width: 1,
+          height: 1,
+        });
+        expect(hostGateway.systemBarTop()).toBe(1000);
+        screen.screenToDipRect.mockImplementation((_window, rect) => rect);
+      }
+      screen.getDisplayNearestPoint.mockReturnValue(PRIMARY);
+      await vi.advanceTimersByTimeAsync(100);
+      listener({ occupied: true, top: 777 }, oldId);
+      expect(hostGateway.systemBarTop()).toBe(941);
+      listener({ occupied: true, top: 900 }, nativeHelper.watchSystemBar.mock.calls[1]![1]);
+      expect(hostGateway.systemBarTop()).toBe(900);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: original });
+    }
   });
 
   it('系统栏查不到时保留同屏上次结论', async () => {
@@ -188,7 +230,10 @@ describe('鼠标跨屏锚定', () => {
 
     await vi.advanceTimersByTimeAsync(100);
 
-    expect(nativeHelper.watchSystemBar).toHaveBeenLastCalledWith(PRIMARY.bounds);
+    expect(nativeHelper.watchSystemBar).toHaveBeenLastCalledWith(
+      PRIMARY.bounds,
+      expect.any(Number),
+    );
     expect(hostGateway.systemBarTop()).toBe(941);
   });
 

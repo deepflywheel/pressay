@@ -38,7 +38,8 @@ object PressaySpeechFallback {
   const val MAX_PENDING_CHUNKS = 2L
   const val CHUNK_MS = 3000L
   const val BASE_DELAY_MS = 1000L
-  const val WAIT_NOTICE_MS = 3000L
+  const val WAIT_NOTICE_MS = 2000L
+  const val TERMINAL_TIMEOUT_MS = 20000L
   const val AUTOMATIC_ASR_MS = 15000L
   const val REVIEW_NOTICE_MS = 5000L
   const val FILE_GRANT_TIMEOUT_MS = 10000L

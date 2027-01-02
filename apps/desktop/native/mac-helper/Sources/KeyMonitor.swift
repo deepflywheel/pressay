@@ -63,7 +63,7 @@ final class KeyMonitor {
   /// A small amount of configuration that is read/written across threads is protected by a single lock; the read-only state during hot paths can be ignored due to low lock contention.
   private let lock = NSLock()
 
-  private init() {}
+  init(emit: @escaping ([String: Any]) -> Void = HelperProtocol.emit) { emitMessage = emit }
 
   var isRunning: Bool { eventTap != nil }
 
@@ -266,7 +266,7 @@ final class KeyMonitor {
   ///
   /// This function is executed on the critical path of the entire system keyboard: it only performs collection reading/writing, single judgment, or asynchronous delivery.
   /// Both serialization and IPC are handled by the asynchronous write queue of `HelperProtocol.emit`, and no other operations are allowed to wait here.
-  private func handle(type: CGEventType, event: CGEvent, replay: (CGEvent) -> Void) -> Bool {
+  func handle(type: CGEventType, event: CGEvent, replay: (CGEvent) -> Void) -> Bool {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -304,14 +304,6 @@ final class KeyMonitor {
       broadcast()
       let newlySwallowed = isDown && swallowIfComplete(keyCode: keyCode)
       let swallowed = held || wasSwallowed || newlySwallowed
-      if
-        isDown,
-        keyCode == 48,
-        event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
-        !swallowed
-      {
-        HostInputFocusObserver.shared.hostFocusNavigation()
-      }
       return swallowed
 
     default:

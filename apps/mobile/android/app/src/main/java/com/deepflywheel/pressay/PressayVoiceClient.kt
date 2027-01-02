@@ -2609,7 +2609,7 @@ class PressayVoiceClient(
 
     private const val MAX_DURATION_MS = PressaySpeechTiming.MAX_RUN_MS
     private const val WARNING_AT_MS = PressaySpeechTiming.WARNING_AT_MS
-    private const val TERMINAL_TIMEOUT_MS = 20 * 1_000L
+    private const val TERMINAL_TIMEOUT_MS = PressaySpeechFallback.TERMINAL_TIMEOUT_MS
 
     /** Wait for the pre-run /me quota snapshot (its own request; not the realtime ticket budget). */
     private const val QUOTA_SNAPSHOT_TIMEOUT_MS = 10 * 1_000L

@@ -1,3 +1,4 @@
+vi.mock('libpressay_codec.so', () => import('@pressay/word-count'));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { listeners } = vi.hoisted(() => ({

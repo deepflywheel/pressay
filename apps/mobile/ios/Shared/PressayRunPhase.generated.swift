@@ -39,7 +39,8 @@ public enum PressaySpeechFallback {
   public static let maxPendingChunks: Int = 2
   public static let chunkMs: Int = 3000
   public static let baseDelayMs: Int = 1000
-  public static let waitNoticeMs: Int = 3000
+  public static let waitNoticeMs: Int = 2000
+  public static let terminalTimeoutMs: Int = 20000
   public static let automaticAsrMs: Int = 15000
   public static let reviewNoticeMs: Int = 5000
   public static let fileGrantTimeoutMs: Int = 10000

@@ -528,7 +528,7 @@ class PressayStore(private val root: File) {
     val DISPLAY_LOCALES = setOf("zh-CN", "zh-TW", "en-US")
 
     /** Historical valid value set, consistent with iOS `historyStatuses` word-for-word. */
-    private val HISTORY_STATUSES = setOf("inserted", "copied", "closed", "failed")
+    private val HISTORY_STATUSES = PressayHistoryFormat.statuses
 
     fun forContext(context: Context): PressayStore = PressayStore(File(context.filesDir, "pressay"))
 

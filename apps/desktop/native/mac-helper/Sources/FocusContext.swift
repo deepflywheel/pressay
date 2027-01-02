@@ -17,8 +17,6 @@ enum EditableFocusEvidence: Equatable {
 /// AX call may get stuck in the target application, so we iterate the depth limit. It's better to get less results than to hang up.
 enum FocusContext {
   private static let maxTraversalDepth = 12
-  private static let maxMenuTraversalDepth = 4
-  private static let maxMenuTraversalNodes = 160
 
   /**
    * AX message timeout.
@@ -78,43 +76,6 @@ enum FocusContext {
   /** The input field only accepts editable and non-sensitive text elements when activated, and does not display any main text. */
   static func isEditableTextElement(_ element: AXUIElement) -> Bool {
     evidence(for: element) == .editable
-  }
-
-  /** The focused-element may only point to the outer web container, so the value unknown must be retained instead of being set to false. */
-  static func focusedEvidence() -> EditableFocusEvidence {
-    if IsSecureEventInputEnabled() { return .secure }
-    guard let element = focusedElement() else { return .unknown }
-    return evidence(for: element)
-  }
-
-  /**
-   * Perform an AX hit test on the global top left origin coordinates, then search along the finite parent level for the true editor.
-   *
-   * Hosts such as Waterfox and Lark will fix the focused-element in the Web container, but the coordinate hit can still be returned.
-   * Text element or its placeholder node. This path does not read the element's body, description, title, or URL.
-   */
-  static func hitTestEvidence(
-    at position: CGPoint,
-    expectedPid: pid_t
-  ) -> EditableFocusEvidence {
-    guard AXIsProcessTrusted() else { return .unknown }
-    if IsSecureEventInputEnabled() { return .secure }
-    let systemWide = withTimeout(AXUIElementCreateSystemWide())
-    var hitElement: AXUIElement?
-    guard
-      AXUIElementCopyElementAtPosition(
-        systemWide,
-        Float(position.x),
-        Float(position.y),
-        &hitElement
-      ) == .success,
-      let hitElement
-    else { return .unknown }
-    let element = withTimeout(hitElement)
-    guard elementPid(of: element) == expectedPid else { return .nonEditable }
-    let directEvidence = evidence(for: element)
-    guard directEvidence == .unknown else { return directEvidence }
-    return opaqueWindowEditCommandEvidence(for: element, pid: expectedPid)
   }
 
   /// Most applications expose focus from system-wide elements; some Electron applications only expose it within their own context.
@@ -252,58 +213,6 @@ enum FocusContext {
     return isAmbiguousContainerRole(directRole) ? .unknown : .nonEditable
   }
 
-  /**
-   * Some Qt/Flutter/Chromium hybrid hosts will compress the entire editing area into an AXStandardWindow.
-   *
-   * This does not build a whitelist by application, window title, or framework; it only checks whether the current application is simultaneously
-   * Exposed the enabled standard Command-V and Command-A commands. The command characters are structured AX attributes.
-   * Do not read menu titles, enter text, or select options. This fallback is only executed when the pointer actually hits an opaque standard window.
-   */
-  private static func opaqueWindowEditCommandEvidence(
-    for element: AXUIElement,
-    pid: pid_t
-  ) -> EditableFocusEvidence {
-    guard
-      stringAttribute(element, kAXRoleAttribute) == kAXWindowRole,
-      stringAttribute(element, kAXSubroleAttribute) == kAXStandardWindowSubrole
-    else { return .unknown }
-
-    let application = withTimeout(AXUIElementCreateApplication(pid))
-    guard
-      let menuBar = elementAttribute(application, kAXMenuBarAttribute),
-      exposesEnabledStandardEditCommands(menuBar)
-    else { return .unknown }
-    return .editable
-  }
-
-  private static func exposesEnabledStandardEditCommands(_ menuBar: AXUIElement) -> Bool {
-    var queue: [(element: AXUIElement, depth: Int)] = [(menuBar, 0)]
-    var index = 0
-    var foundPaste = false
-    var foundSelectAll = false
-
-    while index < queue.count && index < maxMenuTraversalNodes {
-      let (node, depth) = queue[index]
-      index += 1
-      if
-        stringAttribute(node, kAXRoleAttribute) == kAXMenuItemRole,
-        boolAttribute(node, kAXEnabledAttribute) == true,
-        intAttribute(node, kAXMenuItemCmdModifiersAttribute) == 0,
-        let command = stringAttribute(node, kAXMenuItemCmdCharAttribute)?.uppercased()
-      {
-        if command == "V" { foundPaste = true }
-        if command == "A" { foundSelectAll = true }
-        if foundPaste && foundSelectAll { return true }
-      }
-
-      guard depth < maxMenuTraversalDepth else { continue }
-      for child in elementArrayAttribute(node, kAXChildrenAttribute) {
-        queue.append((child, depth + 1))
-      }
-    }
-    return false
-  }
-
   private static func isAmbiguousContainerRole(_ role: String) -> Bool {
     role == kAXApplicationRole || role == kAXWindowRole || role == kAXGroupRole
       || role == kAXScrollAreaRole || role == kAXBrowserRole || role == kAXLayoutAreaRole
@@ -322,26 +231,6 @@ enum FocusContext {
       CFGetTypeID(value) == AXUIElementGetTypeID()
     else { return nil }
     return withTimeout(value as! AXUIElement)
-  }
-
-  private static func elementArrayAttribute(
-    _ element: AXUIElement,
-    _ attribute: String
-  ) -> [AXUIElement] {
-    var value: CFTypeRef?
-    guard
-      AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-      let elements = value as? [AXUIElement]
-    else { return [] }
-    return elements.map(withTimeout)
-  }
-
-  private static func intAttribute(_ element: AXUIElement, _ attribute: String) -> Int? {
-    var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else {
-      return nil
-    }
-    return (value as? NSNumber)?.intValue
   }
 
   private static func ancestorWindow(of element: AXUIElement) -> AXUIElement? {

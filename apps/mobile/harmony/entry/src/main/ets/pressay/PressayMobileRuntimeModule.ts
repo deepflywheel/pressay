@@ -1,3 +1,4 @@
+import * as codec from 'libpressay_codec.so';
 /**
  * HarmonyOS PressayMobileRuntime: the same JS bridge interface as Android `PressayMobileRuntimeModule.kt`
  * (PressayNativeModule in apps/mobile/src/native/mobile-runtime.ts).
@@ -32,7 +33,6 @@ import commonEventManager from '@ohos.commonEventManager';
 import { KEYBOARD_HISTORY_CHANGED_EVENT, KEYBOARD_RUN_INSERTED_EVENT } from './KeyboardEvents';
 
 const MICROPHONE: Permissions = 'ohos.permission.MICROPHONE';
-const SAMPLE_RATE = 16_000;
 /**
  * Native hard limit: the JS timer only drives the UX; native independently guarantees capture stops at the
  * maximum recording duration (same value as Android PressayNativeHardStopPolicy).
@@ -529,11 +529,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
 
   // MARK: Text
 
-  /** Same rule as Android PressayWordCount: each CJK character counts as one word; the rest split on whitespace. */
   async countWords(text: string): Promise<number> {
-    const cjk = text.match(/[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/g)?.length ?? 0;
-    const rest = text.replace(/[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/g, ' ').trim();
-    return cjk + (rest ? rest.split(/\s+/).length : 0);
+    return codec.countWords(text);
   }
 
   async saveCommunityCode(png: string): Promise<void> {
