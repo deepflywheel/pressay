@@ -235,7 +235,12 @@ function versionOwner(storeRoot, version) {
 }
 
 /** Desktop releases reserve both desktop version lines. Android reserves only its own. */
-export function assertClientVersions(version, head, claims, scope = { macos: true, windows: true }) {
+export function assertClientVersions(
+  version,
+  head,
+  claims,
+  scope = { macos: true, windows: true },
+) {
   const desktop = desktopPlatforms.some((platform) => scope[platform]);
   for (const platform of clientPlatforms) {
     if (desktopPlatforms.includes(platform) ? !desktop : !scope[platform]) continue;
