@@ -159,7 +159,10 @@ test('Android can follow a desktop release at the same version without reusing i
   const android = releaseScope('android');
   assert.doesNotThrow(() => assertClientVersions(version, head, claims, android));
   for (const selection of ['macos', 'windows', 'windows,android']) {
-    assert.throws(() => assertClientVersions(version, head, claims, releaseScope(selection)), /macOS/);
+    assert.throws(
+      () => assertClientVersions(version, head, claims, releaseScope(selection)),
+      /macOS/,
+    );
   }
   for (const conflict of [{ activated: version }, { owner: 'c'.repeat(40) }]) {
     const taken = { ...claims, android: { ...claims.android, ...conflict } };
