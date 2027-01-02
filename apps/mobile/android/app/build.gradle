@@ -141,7 +141,7 @@ android {
         applicationId "com.deepflywheel.pressay"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 18
+        versionCode 20
         versionName "1.8.6"
         // Official Login Re-entry Protocol: Debug connect to 127.0.0.1 development site at pressay-dev.
         // When installing with Release, the system will not present a two-choice option; the rollback will only affect the installation initiated in the process.
