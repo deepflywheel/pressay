@@ -183,23 +183,26 @@ describe('NativeHelper lifecycle', () => {
     await expect(inserting).resolves.toEqual({ inserted: false, reason: 'clipboard_protected' });
   });
 
-  it('macOS 原生层启动等待不占写入预算，发包后预留 250 毫秒，6 秒未回执则保护剪贴板', async () => {
-    Object.defineProperty(process, 'platform', { value: 'darwin' });
-    vi.useFakeTimers();
-    const child = queueChild();
-    const inserting = helper.insertText('剪贴板不可覆盖');
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(child.stdin.write).not.toHaveBeenCalled();
-    sayHello(child);
-    await vi.advanceTimersByTimeAsync(0);
-    const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0])) as {
-      deadlineMs: number;
-    };
-    expect(request.deadlineMs).toBe(Date.now() + 5_750);
+  it.each(['darwin', 'win32'])(
+    '%s 原生层启动等待不占写入预算，发包后预留 250 毫秒，6 秒未回执则保护剪贴板',
+    async (platform) => {
+      Object.defineProperty(process, 'platform', { value: platform });
+      vi.useFakeTimers();
+      const child = queueChild();
+      const inserting = helper.insertText('剪贴板不可覆盖');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(child.stdin.write).not.toHaveBeenCalled();
+      sayHello(child);
+      await vi.advanceTimersByTimeAsync(0);
+      const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0])) as {
+        deadlineMs: number;
+      };
+      expect(request.deadlineMs).toBe(Date.now() + 5_750);
 
-    await vi.advanceTimersByTimeAsync(6_000);
-    await expect(inserting).resolves.toEqual({ inserted: false, reason: 'clipboard_protected' });
-  });
+      await vi.advanceTimersByTimeAsync(6_000);
+      await expect(inserting).resolves.toEqual({ inserted: false, reason: 'clipboard_protected' });
+    },
+  );
 
   it.each(['darwin', 'win32'])(
     '%s 写入请求带截止时间，超时保护剪贴板且取消指令绑定原请求',
@@ -224,38 +227,48 @@ describe('NativeHelper lifecycle', () => {
     },
   );
 
-  it('等待原生进程握手期间取消写入，握手完成后不再发送正文', async () => {
-    const child = queueChild();
-    const inserting = helper.insertText('取消');
-    helper.cancelInsertion();
-    sayHello(child);
-    await expect(inserting).resolves.toMatchObject({ inserted: false });
-    expect(child.stdin.write).not.toHaveBeenCalled();
-  });
+  it.each(['darwin', 'win32'])(
+    '%s 等待原生进程握手期间取消写入，握手完成后不再发送正文',
+    async (platform) => {
+      Object.defineProperty(process, 'platform', { value: platform });
+      const child = queueChild();
+      const inserting = helper.insertText('取消');
+      helper.cancelInsertion();
+      sayHello(child);
+      await expect(inserting).resolves.toMatchObject({ inserted: false });
+      expect(child.stdin.write).not.toHaveBeenCalled();
+    },
+  );
 
-  it('macOS 原生层在写入回执前退出，仍按原生调用失败处理', async () => {
-    Object.defineProperty(process, 'platform', { value: 'darwin' });
-    const child = queueChild();
-    const inserting = helper.insertText('原生层退出');
-    sayHello(child);
-    await Promise.resolve();
-    child.emit('exit');
+  it.each(['darwin', 'win32'])(
+    '%s 原生层在写入回执前退出，仍按原生调用失败处理',
+    async (platform) => {
+      Object.defineProperty(process, 'platform', { value: platform });
+      const child = queueChild();
+      const inserting = helper.insertText('原生层退出');
+      sayHello(child);
+      await Promise.resolve();
+      child.emit('exit');
 
-    await expect(inserting).resolves.toEqual({ inserted: false, reason: 'helper_error' });
-  });
+      await expect(inserting).resolves.toEqual({ inserted: false, reason: 'helper_error' });
+    },
+  );
 
-  it('macOS 目标未取走正文时，保留原生层已复制到剪贴板的确认', async () => {
-    Object.defineProperty(process, 'platform', { value: 'darwin' });
-    const child = queueChild();
-    const inserting = helper.insertText('已在本机剪贴板');
-    sayHello(child);
-    await Promise.resolve();
-    const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0])) as { id: string };
-    const result = { inserted: false, reason: 'paste_not_consumed', clipboardCopied: true };
-    reply(child, request.id, result);
+  it.each(['darwin', 'win32'])(
+    '%s 目标未取走正文时，保留原生层已复制到剪贴板的确认',
+    async (platform) => {
+      Object.defineProperty(process, 'platform', { value: platform });
+      const child = queueChild();
+      const inserting = helper.insertText('已在本机剪贴板');
+      sayHello(child);
+      await Promise.resolve();
+      const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0])) as { id: string };
+      const result = { inserted: false, reason: 'paste_not_consumed', clipboardCopied: true };
+      reply(child, request.id, result);
 
-    await expect(inserting).resolves.toEqual(result);
-  });
+      await expect(inserting).resolves.toEqual(result);
+    },
+  );
 
   it('注入等目标读取正文：普通请求的 5 秒超时之后到达的结果仍被接收，未被读取如实回报', async () => {
     // The helper waits up to 3 seconds for the read, so the result can arrive after the ordinary request timeout.
@@ -292,30 +305,24 @@ describe('NativeHelper lifecycle', () => {
     }
   });
 
-  it('宿主输入焦点事件去重更新快照，helper 退出时归零', async () => {
+  it('preserves the system bar subscription across the helper boundary', async () => {
     const child = queueChild();
     const changed = vi.fn();
-    helper.on('host-input-focus', changed);
-    const starting = helper.start();
+    helper.on('system-bar', changed);
+    const display = { x: -1920, y: 0, width: 1920, height: 1080 };
+    const watching = helper.watchSystemBar(display, 23);
     sayHello(child);
-    await starting;
-
+    await Promise.resolve();
+    const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0]));
+    expect(request).toMatchObject({ ...display, cmd: 'watch-system-bar', watchId: 23 });
+    reply(child, request.id, { occupied: false });
+    await expect(watching).resolves.toEqual({ occupied: false, top: null });
     child.stdout.emit(
       'data',
-      Buffer.from(`${JSON.stringify({ type: 'host-input-focus', hostInputFocused: true })}\n`),
+      Buffer.from(
+        JSON.stringify({ type: 'system-bar', watchId: 23, occupied: true, top: 900 }) + '\n',
+      ),
     );
-    child.stdout.emit(
-      'data',
-      Buffer.from(`${JSON.stringify({ type: 'host-input-focus', hostInputFocused: true })}\n`),
-    );
-
-    expect(helper.hostInputFocused).toBe(true);
-    expect(changed).toHaveBeenCalledTimes(1);
-    expect(changed).toHaveBeenLastCalledWith(true);
-
-    child.emit('exit');
-
-    expect(helper.hostInputFocused).toBe(false);
-    expect(changed).toHaveBeenLastCalledWith(false);
+    expect(changed).toHaveBeenCalledWith({ occupied: true, top: 900 }, 23);
   });
 });

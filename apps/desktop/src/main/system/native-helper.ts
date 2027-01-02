@@ -150,7 +150,6 @@ export class NativeHelper extends EventEmitter {
   private readyTimer: NodeJS.Timeout | null = null;
   private restartTimer: NodeJS.Timeout | null = null;
   private restartInFlight: Promise<void> | null = null;
-  private currentHostInputFocused = false;
 
   /** Host testing and local diagnostics can specify startup specifications; application runtime is determined by the Profile. */
   constructor(private readonly launchOverride: HelperLaunch | null = null) {
@@ -197,7 +196,6 @@ export class NativeHelper extends EventEmitter {
       if (this.child !== child) return;
       this.child = null;
       this.ready = false;
-      this.updateHostInputFocused(false);
       this.rejectCurrentReady(new Error('原生 helper 已退出'));
       this.rejectAllPending(new Error('原生 helper 已退出'));
       if (!this.stopping) this.scheduleRestart();
@@ -223,7 +221,6 @@ export class NativeHelper extends EventEmitter {
     const child = this.child;
     this.child = null;
     this.ready = false;
-    this.updateHostInputFocused(false);
     this.rejectCurrentReady(new Error('原生 helper 已暂停'));
     this.rejectAllPending(new Error('原生 helper 已暂停'));
     child?.kill();
@@ -243,7 +240,6 @@ export class NativeHelper extends EventEmitter {
       const previous = this.child;
       this.child = null;
       this.ready = false;
-      this.updateHostInputFocused(false);
       this.rejectCurrentReady(new Error('原生 helper 正在刷新'));
       if (previous) {
         previous.removeAllListeners('exit');
@@ -265,10 +261,6 @@ export class NativeHelper extends EventEmitter {
 
   get isRunning(): boolean {
     return this.child !== null && this.ready;
-  }
-
-  get hostInputFocused(): boolean {
-    return this.currentHostInputFocused;
   }
 
   private scheduleRestart(): void {
@@ -347,26 +339,15 @@ export class NativeHelper extends EventEmitter {
       return;
     }
 
-    if (type === 'host-input-focus') {
-      this.updateHostInputFocused(message['hostInputFocused'] === true);
-      return;
-    }
-
     if (type === 'system-bar') {
       // The native layer only pushes once when the conclusion is flipped; no repetition is allowed here, and the repeated conclusions are self-converged by the consumer.
-      this.emit('system-bar', systemBarOccupancy(message));
+      this.emit('system-bar', systemBarOccupancy(message), message['watchId']);
       return;
     }
 
     if (type === 'log') {
       this.emit('log', String(message['message']));
     }
-  }
-
-  private updateHostInputFocused(focused: boolean): void {
-    if (focused === this.currentHostInputFocused) return;
-    this.currentHostInputFocused = focused;
-    this.emit('host-input-focus', focused);
   }
 
   private rejectAllPending(error: Error): void {
@@ -717,14 +698,17 @@ export class NativeHelper extends EventEmitter {
    * `display` Use the same coordinate system as `anchorBounds`: macOS uses DIP, while Windows uses physical pixels.
    * If not found, then it is not found: Any failures (including unavailable helper functions) are converged to null, and the caller retains the previous conclusion.
    */
-  async watchSystemBar(display: {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  }): Promise<SystemBarOccupancy | null> {
+  async watchSystemBar(
+    display: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    },
+    watchId = 0,
+  ): Promise<SystemBarOccupancy | null> {
     try {
-      return systemBarOccupancy(await this.request('watch-system-bar', { ...display }));
+      return systemBarOccupancy(await this.request('watch-system-bar', { ...display, watchId }));
     } catch {
       return null;
     }

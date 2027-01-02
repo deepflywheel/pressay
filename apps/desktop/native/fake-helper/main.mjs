@@ -431,8 +431,3 @@ process.on('SIGUSR2', () => emitBoundKeys([]));
 
 journal({ cmd: 'hello', pid: process.pid });
 emit({ type: 'hello', pid: process.pid });
-const initialContext = scenario().context;
-emit({
-  type: 'host-input-focus',
-  hostInputFocused: initialContext.editable === true && initialContext.secure !== true,
-});

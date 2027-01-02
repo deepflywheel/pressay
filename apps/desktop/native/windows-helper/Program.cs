@@ -212,7 +212,7 @@ internal static class Program
                                 Coordinate("x"),
                                 Coordinate("y"),
                                 Coordinate("width"),
-                                Coordinate("height")));
+                                Coordinate("height"), Coordinate("watchId")));
                         return;
                     }
                 case "ping":

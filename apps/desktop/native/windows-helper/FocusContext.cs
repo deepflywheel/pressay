@@ -3,14 +3,6 @@ using System.Windows.Automation;
 
 namespace Pressay.WindowsHelper;
 
-internal enum EditableFocusEvidence
-{
-    Editable,
-    Secure,
-    NonEditable,
-    Unknown,
-}
-
 /// <summary>
 /// Collect Windows delivery metadata: Front-end applications and window identifiers, focus control existence, editability.
 /// Password box validation. All fields are allowed to be missing: when certain high-privilege windows or custom editors reject UIA,

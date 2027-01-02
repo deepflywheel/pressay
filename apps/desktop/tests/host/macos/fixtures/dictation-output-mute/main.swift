@@ -58,6 +58,29 @@ func useHeadset() { session.refresh(2) { _ in headset.output() } }
 
 let scenario = CommandLine.arguments[1]
 switch scenario {
+case "shared":
+  let outputs = [Device(UInt32(0), muted: 1), Device(UInt32(0), muted: 1)]
+  for action in CommandLine.arguments.dropFirst(2) {
+    let index = Int(String(action.last!))!
+    let device = outputs[index]
+    switch action.dropLast() {
+    case "visit":
+      let count = device.writes.count
+      session.refresh(UInt32(index + 1)) { _ in device.output() }
+      if device.writes.count > count, !device.failWrite { device.listener?() }
+    case "mute", "unmute":
+      device.value = action.hasPrefix("mute") ? 1 : 0
+      device.listener?()
+    case "fail": device.failWrite = true
+    case "recover": device.failWrite = false
+    default: fatalError("Unknown action")
+    }
+  }
+  print(session.finish() == 0 ? "ok" : "failed")
+  for output in outputs {
+    precondition(output.listener == nil)
+    print(output.value, output.writes.count)
+  }
 case "toggle":
   useSpeakers()
   speakers.listener?()

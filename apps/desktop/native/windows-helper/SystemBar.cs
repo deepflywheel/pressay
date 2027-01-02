@@ -31,6 +31,7 @@ internal static class SystemBar
 
     private static readonly object Gate = new();
     private static NativeRect watched;
+    private static int watchId;
     private static bool watching;
     private static Occupancy? lastState;
     private static int tick;
@@ -49,7 +50,7 @@ internal static class SystemBar
     }
 
     /// <summary>Subscribe to system bar state for this display and emit the current value immediately. Emit subsequent events only when the state changes.</summary>
-    internal static object Watch(int x, int y, int width, int height)
+    internal static object Watch(int x, int y, int width, int height, int subscription)
     {
         var approximateDisplay = new NativeRect
         {
@@ -63,6 +64,7 @@ internal static class SystemBar
         lock (Gate)
         {
             watched = display;
+            watchId = subscription;
             state = Occupies(display);
             lastState = state;
             if (!watching)
@@ -107,20 +109,21 @@ internal static class SystemBar
         {
             Thread.Sleep(SampleInterval);
             NativeRect display;
-            lock (Gate) display = watched;
+            int subscription;
+            lock (Gate) { display = watched; subscription = watchId; }
             tick = unchecked(tick + 1);
             if (!IsHot(display) && tick % ColdSampleEvery != 0) continue;
             var state = Occupies(display);
             lock (Gate)
             {
-                if (state.Equals(lastState)) continue;
+                if (subscription != watchId || state.Equals(lastState)) continue;
                 lastState = state;
                 lastChangeAt = DateTime.UtcNow;
             }
             // Report only when the conclusion flips, this channel is completely quiet under steady-state conditions.
             HelperProtocol.Emit(state.Occupied && state.Top is int top
-                ? new { type = "system-bar", occupied = true, top }
-                : (object)new { type = "system-bar", occupied = state.Occupied });
+                ? new { type = "system-bar", watchId = subscription, occupied = true, top }
+                : (object)new { type = "system-bar", watchId = subscription, occupied = state.Occupied });
         }
     }
 
