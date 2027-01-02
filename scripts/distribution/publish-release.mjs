@@ -234,10 +234,11 @@ function versionOwner(storeRoot, version) {
   return store().any(`${storeRoot}/${version}/`) ? 'unowned' : null;
 }
 
-/** The desktop platforms share the same version line and are always checked simultaneously; Android is checked within its scope only, and there is no activated version in the first release. */
-export function assertClientVersions(version, head, claims, scope = {}) {
+/** Desktop releases reserve both desktop version lines. Android reserves only its own. */
+export function assertClientVersions(version, head, claims, scope = { macos: true, windows: true }) {
+  const desktop = desktopPlatforms.some((platform) => scope[platform]);
   for (const platform of clientPlatforms) {
-    if (!desktopPlatforms.includes(platform) && !scope[platform]) continue;
+    if (desktopPlatforms.includes(platform) ? !desktop : !scope[platform]) continue;
     const { label, firstReleaseAllowed } = clientTargets[platform];
     const { activated, owner } = claims[platform] ?? {};
     if (owner && owner !== head)
