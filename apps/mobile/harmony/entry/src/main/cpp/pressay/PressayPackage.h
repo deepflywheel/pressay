@@ -95,6 +95,7 @@ public:
         ARK_SCHEDULE_METHOD_METADATA(undoDictation, 0),
         ARK_SCHEDULE_METHOD_METADATA(redoDictation, 0),
         ARK_SCHEDULE_METHOD_METADATA(dismissVersionNotice, 1),
+        ARK_SCHEDULE_METHOD_METADATA(noticeVisibility, 2),
         ARK_SCHEDULE_METHOD_METADATA(noticeAction, 1),
         ARK_SCHEDULE_METHOD_METADATA(haptic, 0),
         ARK_SCHEDULE_METHOD_METADATA(setGlobeFrame, 4),

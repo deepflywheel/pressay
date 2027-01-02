@@ -288,7 +288,7 @@ describe('跨端键盘表面与原生桥接', () => {
       expect(androidVoice, `Android 胶囊缺 ${field}`).toContain(`.put("${field}"`);
     }
 
-    // Action: Fixed action list = RN's KeyboardHost = Methods exported by native modules on both ends.
+    // Every native keyboard host must export the shared actions used by React Native.
     const actions = baseline.actions;
     const host = bridge.split('export interface KeyboardHost {')[1].split('\n}')[0];
 
@@ -318,6 +318,14 @@ describe('跨端键盘表面与原生桥接', () => {
       androidPolicyActions,
     );
     expect(kotlinActions.sort()).toEqual([...actions, ...androidPolicyActions].sort());
+    const harmonyHost = read('harmony/entry/src/main/cpp/pressay/PressayPackage.h')
+      .split('class JSI_EXPORT PressayKeyboardHost :')[1]
+      .split('\n};')[0];
+    const harmonyActions = [...harmonyHost.matchAll(/ARK_SCHEDULE_METHOD_METADATA\((\w+),/gu)]
+      .map((match) => match[1])
+      .filter((name) => name !== 'addListener' && name !== 'removeListeners');
+    expect(harmonyActions.sort()).toEqual([...actions, ...androidPolicyActions].sort());
+    expect(harmonyHost).toContain('ARK_SCHEDULE_METHOD_METADATA(noticeVisibility, 2)');
 
     // Native key not painted: The retired native interface files no longer exist, and neither end does not build keycaps or capsule views.
     for (const retired of [
