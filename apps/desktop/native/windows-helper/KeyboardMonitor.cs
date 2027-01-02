@@ -1,29 +1,16 @@
 using System.Diagnostics;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Pressay.WindowsHelper;
 
-/// <summary>
-/// Windows global keyboard monitoring. WH_KEYBOARD_LL can detect when keys are pressed and released, so it can be retained. Pressay
-/// A gesture that allows for continuous speaking and immediate termination when the button is released, something that Electron's globalShortcut cannot achieve.
-/// </summary>
-internal sealed class KeyboardMonitor
+/// <summary>Translate hook events into private snapshots and isolate shortcut input from the host.</summary>
+internal sealed partial class KeyboardMonitor
 {
     internal static KeyboardMonitor Shared { get; } = new();
 
-    // Combined keys allow members to arrive in any order, but regular Space / RightShift cannot be permanently suppressed by this method.
-    // Only incomplete but potentially valid pressed events are temporarily saved within this window; if no complete binding is formed, they are played back as is.
-    private const int BindingPrefixGraceMs = 120;
     private const string PassthroughSentinel = "__PressayPassthrough__";
     private const string OtherKeySentinel = "__PressayOtherKey__";
-    private static readonly string TraceDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "Pressay");
-    private static readonly bool TraceModifiers =
-        Environment.GetEnvironmentVariable("DF_PRESSAY_WINDOWS_KEY_TRACE") == "1" ||
-        File.Exists(Path.Combine(TraceDirectory, "key-trace.enabled"));
     private readonly HashSet<KeyIdentity> pressed = new();
     /// <summary>
     /// Recorded keys pressed and the first press time (TickCount64 milliseconds). `pressed` Cleared only by keyup;
@@ -33,8 +20,10 @@ internal sealed class KeyboardMonitor
     /// <summary>A key held beyond this duration that belongs to no binding is treated as stale after a missed keyup.</summary>
     private const long StaleKeyAgeMs = 10_000;
     private readonly HashSet<KeyIdentity> suppressed = new();
-    private readonly System.Windows.Forms.Timer leftControlTimer;
-    private readonly System.Windows.Forms.Timer bindingPrefixTimer;
+    private readonly Func<IEnumerable<Win32.KeyboardReplayEvent>, bool> replayKeys;
+    internal const int AltGrPairMs = 30;
+    private long? pendingAltAt;
+    partial void SetAltTimer(bool enabled);
     private readonly Dictionary<KeyIdentity, BufferedKeyDown> bufferedKeyDowns = new();
     private readonly List<KeyIdentity> bufferedKeyOrder = new();
     private IReadOnlyList<HashSet<string>> capturedBindings = Array.Empty<HashSet<string>>();
@@ -43,26 +32,17 @@ internal sealed class KeyboardMonitor
     private Win32.LowLevelKeyboardProc? callback;
     private string[] lastBroadcast = Array.Empty<string>();
     /// <summary>Output for key snapshots and stale-key diagnostics. The self-test installs a collector to assert report order without writing to stdout.</summary>
-    private Action<object> emitMessage = HelperProtocol.Emit;
+    private Action<object> emitMessage;
     private bool captureMode;
     /// <summary>Report Return and KeypadEnter by name while the direct-delivery observation window is open. Otherwise report an opaque sentinel.</summary>
     private volatile bool observeReturn;
     private bool committedShortcutSequence;
-    private bool leftControlPending;
-    private bool leftControlBelongsToAltGr;
     private bool passthroughUntilRelease;
 
-    private KeyboardMonitor()
+    internal KeyboardMonitor(Action<object>? emit = null, Func<IEnumerable<Win32.KeyboardReplayEvent>, bool>? replay = null)
     {
-        leftControlTimer = new System.Windows.Forms.Timer { Interval = 30 };
-        leftControlTimer.Tick += (_, _) =>
-        {
-            leftControlTimer.Stop();
-            leftControlPending = false;
-            Broadcast();
-        };
-        bindingPrefixTimer = new System.Windows.Forms.Timer { Interval = BindingPrefixGraceMs };
-        bindingPrefixTimer.Tick += (_, _) => FlushBufferedAsPassthrough();
+        emitMessage = emit ?? HelperProtocol.Emit;
+        replayKeys = replay ?? Win32.ReplayKeyboardEvents;
     }
 
     internal bool IsRunning => hook != IntPtr.Zero;
@@ -102,10 +82,8 @@ internal sealed class KeyboardMonitor
 
     internal void Reset()
     {
-        leftControlTimer.Stop();
-        bindingPrefixTimer.Stop();
-        leftControlPending = false;
-        leftControlBelongsToAltGr = false;
+        SetAltTimer(false);
+        pendingAltAt = null;
         captureMode = false;
         committedShortcutSequence = false;
         passthroughUntilRelease = false;
@@ -164,52 +142,74 @@ internal sealed class KeyboardMonitor
         if (Win32.IsPressaySyntheticInput(value))
             return Win32.CallNextHookEx(hook, code, message, data);
 
+        return ProcessKey(value, isDown, Environment.TickCount64)
+            ? new IntPtr(1) : Win32.CallNextHookEx(hook, code, message, data);
+    }
+
+    // Keep reverse-order virtual AltGr out of the engine. Only the ambiguous first
+    // RightAlt is deferred. The deadline still starts at the physical key-down.
+    internal void ResolveAlt()
+    {
+        if (pendingAltAt is not long at) return;
+        pendingAltAt = null;
+        SetAltTimer(false);
+        Broadcast(at);
+    }
+
+    internal bool ProcessKey(Win32.KbdLlHookStruct value, bool isDown, long now)
+    {
         var identity = NormalizeIdentity(value);
         var wasSuppressed = suppressed.Contains(identity);
         var wasPressed = pressed.Contains(identity);
-        TraceModifier("raw", value, identity, isDown);
-
-        var now = Environment.TickCount64;
-        // Automatic repetition is not a new press.
+        var reverseAltGr = isDown && identity.VirtualKey == 0xA2 && pressed.Any(IsRightAlt);
+        if (!reverseAltGr || (pendingAltAt is long at && now - at >= AltGrPairMs)) ResolveAlt();
         if (isDown && !wasPressed) DropStaleKeys(now);
         RecordKey(identity, isDown, now);
 
-        NormalizeAndBroadcast(identity, isDown);
-        TraceModifier("normalized", value, identity, isDown);
-
         if (captureMode)
-            return Win32.CallNextHookEx(hook, code, message, data);
-
-        if (leftControlBelongsToAltGr && pressed.Any(IsRightAlt))
         {
-            // AltGr is part of the text input, not a bindable RightAlt. LeftControl may already be available.
-            // Pass-through, may also encounter reverse order of the virtual keyboard; those with existing prefixes must be replayed exactly as they were.
-            // The shortcut state machine is bypassed until the entire release is completed.
+            Broadcast(now);
+            return false;
+        }
+
+        if (!passthroughUntilRelease && (reverseAltGr ||
+            (isDown && IsRightAlt(identity) && pressed.Any(key => key.VirtualKey == 0xA2))))
+        {
+            pendingAltAt = null;
+            SetAltTimer(false);
+            // A reverse pair may follow a swallowed Alt down. Restore it before Ctrl.
+            if (reverseAltGr && suppressed.Remove(new KeyIdentity(0xA5, false)) &&
+                !bufferedKeyDowns.ContainsKey(new KeyIdentity(0xA5, false)))
+                replayKeys([new Win32.KeyboardReplayEvent(0xA5, 0x38, true, false)]);
             FlushBufferedAsPassthrough();
             committedShortcutSequence = false;
             passthroughUntilRelease = true;
-            Broadcast();
-            return Win32.CallNextHookEx(hook, code, message, data);
         }
 
         if (passthroughUntilRelease)
         {
-            if (pressed.Count == 0)
-            {
-                passthroughUntilRelease = false;
-                Broadcast();
-            }
-            return Win32.CallNextHookEx(hook, code, message, data);
+            if (pressed.Count == 0) passthroughUntilRelease = false;
+            Broadcast(now);
+            return !isDown && suppressed.Remove(identity);
         }
+
+        if (isDown && !wasPressed && IsRightAlt(identity) && pressed.Count == 1 &&
+            capturedBindingKeys.Contains("RightAlt"))
+        {
+            pendingAltAt = now;
+            SetAltTimer(true);
+        }
+        else Broadcast(now);
 
         if (isDown)
         {
-            // The Windows auto-repeat feature will send a keydown again. If the first occurrence is a committed combination,
-            // Subsequent repetitions must also continue; the replayed sequence will be passed through in the passthrough branch as is.
+            // A typematic repeat commits a buffered prefix to normal typing.
             if (wasPressed)
-                return wasSuppressed
-                    ? new IntPtr(1)
-                    : Win32.CallNextHookEx(hook, code, message, data);
+            {
+                if (!bufferedKeyDowns.ContainsKey(identity)) return wasSuppressed;
+                FlushBufferedAsPassthrough();
+                return false;
+            }
 
             var names = CurrentNames().ToHashSet(StringComparer.Ordinal);
             var disposition = DecideBinding(names, capturedBindings);
@@ -218,16 +218,14 @@ internal sealed class KeyboardMonitor
                 CommitBufferedShortcut();
                 suppressed.Add(identity);
                 committedShortcutSequence = true;
-                return new IntPtr(1);
+                return true;
             }
 
             if (!committedShortcutSequence && disposition == BindingDisposition.IncompletePrefix)
             {
                 BufferKeyDown(identity, value);
                 suppressed.Add(identity);
-                bindingPrefixTimer.Stop();
-                bindingPrefixTimer.Start();
-                return new IntPtr(1);
+                return true;
             }
 
             if (!committedShortcutSequence && bufferedKeyDowns.Count > 0)
@@ -237,28 +235,28 @@ internal sealed class KeyboardMonitor
                 BufferKeyDown(identity, value);
                 suppressed.Add(identity);
                 FlushBufferedAsPassthrough();
-                return new IntPtr(1);
+                return true;
             }
 
-            return Win32.CallNextHookEx(hook, code, message, data);
+            return false;
         }
 
         if (bufferedKeyDowns.ContainsKey(identity) && !committedShortcutSequence)
         {
-            // The regular key can be pressed once within the grace period: down+up, and the current original up will continue to be consumed.
+            // Replay a standalone prefix as a complete down/up pair.
             FlushBufferedAsPassthrough(identity);
-            return new IntPtr(1);
+            return true;
         }
 
         if (wasSuppressed)
         {
             suppressed.Remove(identity);
             if (pressed.Count == 0) committedShortcutSequence = false;
-            return new IntPtr(1);
+            return true;
         }
 
         if (pressed.Count == 0) committedShortcutSequence = false;
-        return Win32.CallNextHookEx(hook, code, message, data);
+        return false;
     }
 
     private void RecordKey(KeyIdentity identity, bool isDown, long now)
@@ -336,53 +334,8 @@ internal sealed class KeyboardMonitor
 
     private void CommitBufferedShortcut()
     {
-        bindingPrefixTimer.Stop();
         bufferedKeyDowns.Clear();
         bufferedKeyOrder.Clear();
-    }
-
-    /// <summary>
-    /// Windows' AltGr combines Left Control first, followed by Right Alt. If broadcast immediately
-    /// The first key, the upper layer will consider the entire sequence of keys invalid. There is a brief delay for Left Control, and then...
-    /// Upon reaching Right Alt, both are normalized to RightAlt; the regular Control combination will still be broadcast immediately.
-    /// </summary>
-    private void NormalizeAndBroadcast(KeyIdentity current, bool isDown, bool shouldBroadcast = true)
-    {
-        const uint leftControl = 0xA2;
-
-        if (current.VirtualKey == leftControl && isDown)
-        {
-            // For the entity Windows, AltGr usually sends Left Control first, then Right Alt;
-            // Virtual keyboards like Parallels may also act in the opposite direction. If the latter still starts the 30ms timer,
-            // The synthesized Control will be broadcast as an additional key, and the full RightAlt binding will be invalidated immediately.
-            if (pressed.Any(IsRightAlt))
-            {
-                leftControlTimer.Stop();
-                leftControlPending = false;
-                leftControlBelongsToAltGr = true;
-                if (shouldBroadcast) Broadcast();
-                return;
-            }
-            leftControlPending = true;
-            leftControlTimer.Stop();
-            leftControlTimer.Start();
-            return;
-        }
-
-        if (IsRightAlt(current) && isDown && pressed.Any(key => key.VirtualKey == leftControl))
-        {
-            leftControlTimer.Stop();
-            leftControlPending = false;
-            leftControlBelongsToAltGr = true;
-        }
-        else if (leftControlPending)
-        {
-            leftControlTimer.Stop();
-            leftControlPending = false;
-        }
-
-        if (shouldBroadcast) Broadcast();
-        if (current.VirtualKey == leftControl && !isDown) leftControlBelongsToAltGr = false;
     }
 
     /// <summary>
@@ -407,7 +360,6 @@ internal sealed class KeyboardMonitor
 
     private void FlushBufferedAsPassthrough(KeyIdentity? releasedIdentity = null)
     {
-        bindingPrefixTimer.Stop();
         if (bufferedKeyOrder.Count == 0) return;
 
         var replay = new List<Win32.KeyboardReplayEvent>(bufferedKeyOrder.Count + 1);
@@ -432,7 +384,7 @@ internal sealed class KeyboardMonitor
                 true));
         }
 
-        Win32.ReplayKeyboardEvents(replay);
+        replayKeys(replay);
         foreach (var identity in bufferedKeyOrder) suppressed.Remove(identity);
         bufferedKeyDowns.Clear();
         bufferedKeyOrder.Clear();
@@ -440,7 +392,7 @@ internal sealed class KeyboardMonitor
         Broadcast();
     }
 
-    private void Broadcast()
+    private void Broadcast(long? timestamp = null)
     {
         var current = CurrentNames().OrderBy(name => name, StringComparer.Ordinal).ToArray();
         string[] names;
@@ -450,7 +402,7 @@ internal sealed class KeyboardMonitor
         }
         else if (passthroughUntilRelease && pressed.Count > 0)
         {
-            names = [PassthroughSentinel];
+            names = current.Contains("Escape") ? [PassthroughSentinel, "Escape"] : [PassthroughSentinel];
         }
         else
         {
@@ -461,14 +413,11 @@ internal sealed class KeyboardMonitor
         }
         if (names.SequenceEqual(lastBroadcast, StringComparer.Ordinal)) return;
         lastBroadcast = names;
-        emitMessage(new { type = "keys", pressed = names, at = Environment.TickCount64, clockId = "windows-tick-count-64" });
+        emitMessage(new { type = "keys", pressed = names, at = timestamp ?? Environment.TickCount64, clockId = "windows-tick-count-64" });
     }
 
     private IEnumerable<string> CurrentNames() => pressed
-        .Where(key => !(leftControlBelongsToAltGr && key.VirtualKey == 0xA2))
-        .Select(KeyName)
-        .Where(name => name is not null)
-        .Cast<string>()
+        .Select(key => KeyName(key) ?? OtherKeySentinel)
         .Distinct();
 
     private static string? KeyName(KeyIdentity key)
@@ -565,27 +514,20 @@ internal sealed class KeyboardMonitor
             ScanCode = 0x36,
         });
 
-        var monitor = new KeyboardMonitor();
-        monitor.pressed.Add(genericRightAlt);
-        monitor.NormalizeAndBroadcast(genericRightAlt, true, false);
-        monitor.pressed.Add(genericLeftControl);
-        monitor.NormalizeAndBroadcast(genericLeftControl, true, false);
-        var reverseAltGrNames = monitor.CurrentNames().OrderBy(name => name, StringComparer.Ordinal).ToArray();
-
-        monitor.pressed.Remove(dedicatedRightAlt);
-        monitor.NormalizeAndBroadcast(dedicatedRightAlt, false, false);
-        var afterMixedRightAltRelease = monitor.CurrentNames().ToArray();
-        monitor.pressed.Remove(dedicatedLeftControl);
-        monitor.NormalizeAndBroadcast(dedicatedLeftControl, false, false);
-        var afterFullRelease = monitor.CurrentNames().ToArray();
+        var sent = new List<string>();
+        var monitor = new KeyboardMonitor(payload => sent.Add(JsonSerializer.Serialize(payload)), _ => true);
+        monitor.Configure([["RightAlt"]]);
+        monitor.ProcessKey(new() { VkCode = 0x12, Flags = Win32.LlkhfExtended }, true, 0);
+        monitor.ProcessKey(new() { VkCode = 0x11 }, true, 1);
+        var reverseAltGrFiltered = sent.Count == 1 && sent[0].Contains(PassthroughSentinel);
+        monitor.ProcessKey(new() { VkCode = 0xA5 }, false, 2);
+        monitor.ProcessKey(new() { VkCode = 0xA2 }, false, 3);
+        var mixedReleaseClears = monitor.pressed.Count == 0 && monitor.suppressed.Count == 0 &&
+            monitor.lastBroadcast.Length == 0 && !monitor.passthroughUntilRelease;
 
         var canonicalPairsMatch =
             genericRightAlt == dedicatedRightAlt &&
             genericLeftControl == dedicatedLeftControl;
-        var reverseAltGrFiltered = reverseAltGrNames.SequenceEqual(["RightAlt"], StringComparer.Ordinal);
-        var mixedReleaseClears =
-            afterMixedRightAltRelease.Length == 0 &&
-            afterFullRelease.Length == 0;
         var rightShiftDetected = genericRightShift.VirtualKey == 0xA1;
         var ownSyntheticInputDetected = Win32.IsPressaySyntheticInput(new Win32.KbdLlHookStruct
         {
@@ -725,21 +667,6 @@ internal sealed class KeyboardMonitor
                 false), // The dedicated modifier keys also flatten the extended state, ensuring that the general down state and the dedicated up state are the same.
             _ => new KeyIdentity(value.VkCode, extended),
         };
-    }
-
-    private void TraceModifier(
-        string stage,
-        Win32.KbdLlHookStruct value,
-        KeyIdentity identity,
-        bool isDown)
-    {
-        if (!TraceModifiers || !IsModifierVirtualKey(value.VkCode)) return;
-        var names = string.Join(",", CurrentNames().OrderBy(name => name, StringComparer.Ordinal));
-        HelperProtocol.Log(
-            $"key_trace stage={stage} event={(isDown ? "down" : "up")} " +
-            $"vk=0x{value.VkCode:X2} scan=0x{value.ScanCode:X2} flags=0x{value.Flags:X2} " +
-            $"canonical=0x{identity.VirtualKey:X2} " +
-            $"pressed=[{names}] pending={leftControlPending} altgr={leftControlBelongsToAltGr}");
     }
 
     private static bool IsModifierVirtualKey(uint virtualKey) =>

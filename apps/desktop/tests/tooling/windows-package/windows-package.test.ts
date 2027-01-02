@@ -783,7 +783,8 @@ describe('Windows 分发包', () => {
     expect(source).toContain('pressed.Any(IsRightAlt)');
     expect(source).toContain('__PressayOtherKey__');
     expect(source).toContain('capturedBindingKeys.Contains(name) || name == "Escape"');
-    expect(source).toContain('leftControlBelongsToAltGr = true');
+    expect(source).toContain('reverseAltGr');
+    expect(source).not.toContain('TraceModifier');
     expect(source).toContain('Win32.IsPressaySyntheticInput(value)');
     expect(source).toContain('SelfTestModifierNormalization()');
 
@@ -804,7 +805,7 @@ describe('Windows 分发包', () => {
     );
     const win32 = readFileSync(path.join(appRoot, 'native/windows-helper/Win32.cs'), 'utf8');
 
-    expect(monitor).toContain('BindingPrefixGraceMs = 120');
+    expect(monitor).not.toContain('bindingPrefixTimer');
     expect(monitor).toContain('BindingDisposition.IncompletePrefix');
     expect(monitor).toContain('BindingDisposition.Complete');
     expect(monitor).toContain('FlushBufferedAsPassthrough');

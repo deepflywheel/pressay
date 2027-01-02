@@ -28,6 +28,7 @@ enum SystemBar {
   /// The cold zone still updates every so many frames: changing the Dock size, entering and exiting full screen without passing through the bottom pointer.
   private static let coldSampleEvery = 15
 
+  private static var watchId = 0
   private static var watchedDisplay: CGRect?
   private static var lastState: Occupancy?
   private static var timer: Timer?
@@ -57,7 +58,8 @@ enum SystemBar {
   }
 
   /// Subscribe to the system bar facts on this screen and immediately display the current value; `display` is the DIP coordinate of Electron.
-  static func watch(display: CGRect) -> [String: Any] {
+  static func watch(display: CGRect, id: Int) -> [String: Any] {
+    watchId = id
     watchedDisplay = display
     let state = occupancy(display)
     lastState = state
@@ -84,6 +86,7 @@ enum SystemBar {
     lastChangeAt = Date()
     var payload = state.payload
     payload["type"] = "system-bar"
+    payload["watchId"] = watchId
     HelperProtocol.emit(payload)
   }
 

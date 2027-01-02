@@ -12,7 +12,9 @@ export class SurfaceAnchor {
   private pollTimer: NodeJS.Timeout | null = null;
   private tickInFlight = false;
   private displayId: number | null = null;
-  private systemBarListener: ((occupancy: SystemBarOccupancy) => void) | null = null;
+  private watchId = 0;
+  private systemBarListener: ((occupancy: SystemBarOccupancy, watchId: number) => void) | null =
+    null;
 
   /** Idempotent startup. Host-neutral, no polling: Floating layer fixed to the main display, no anchor point migration. */
   start(): void {
@@ -26,6 +28,7 @@ export class SurfaceAnchor {
   stop(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
     this.pollTimer = null;
+    this.watchId++;
     if (this.systemBarListener) nativeHelper.off('system-bar', this.systemBarListener);
     this.systemBarListener = null;
   }
@@ -36,7 +39,8 @@ export class SurfaceAnchor {
    */
   private listenToSystemBar(): void {
     if (this.systemBarListener) return;
-    const listener = (occupancy: SystemBarOccupancy): void => {
+    const listener = (occupancy: SystemBarOccupancy, watchId: number): void => {
+      if (watchId !== this.watchId || this.displayId !== hostGateway.surfaceDisplay().id) return;
       hostGateway.setSystemBarTop(this.systemBarTopFrom(occupancy, this.watchedDisplayRect()));
       windowManager.syncSurfacesToAnchor();
     };
@@ -67,7 +71,9 @@ export class SurfaceAnchor {
   private async syncSystemBar(): Promise<void> {
     const displayId = hostGateway.surfaceDisplay().id;
     const display = this.watchedDisplayRect();
-    const occupancy = await nativeHelper.watchSystemBar(display);
+    const watchId = ++this.watchId;
+    const occupancy = await nativeHelper.watchSystemBar(display, watchId);
+    if (watchId !== this.watchId) return;
     if (hostGateway.surfaceDisplay().id !== displayId) return;
     // If not found, then just don't try to force the surface down with a single failure. Keep the previous conclusion and don't let a single failure push the surface off the dock.
     if (occupancy === null) return;
@@ -109,6 +115,7 @@ export class SurfaceAnchor {
   private syncAnchorDisplay(): void {
     const display = hostGateway.cursorDisplay();
     if (this.displayId === display.id) return;
+    this.watchId++;
     this.displayId = display.id;
     hostGateway.setSurfaceAnchorDisplay(display.id);
     windowManager.syncSurfacesToAnchor();

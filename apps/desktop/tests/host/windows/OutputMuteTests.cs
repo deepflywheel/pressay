@@ -2,6 +2,34 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Pressay.WindowsHelper;
 
+if (args.FirstOrDefault() == "shared")
+{
+    var session = new DictationOutputMute();
+    FakeOutput[] outputs = [new(), new()];
+    foreach (var action in args.Skip(1))
+    {
+        var id = action[^1];
+        var output = outputs[id - '0'];
+        switch (action[..^1])
+        {
+            case "visit": session.Visit(id.ToString(), () => output); break;
+            case "mute": output.Change(true); break;
+            case "unmute": output.Change(false); break;
+            case "fail": output.Result = -1; break;
+            case "recover": output.Result = 0; break;
+            default: throw new ArgumentException(action);
+        }
+    }
+    Console.WriteLine(session.Restore() ? "ok" : "failed");
+    foreach (var output in outputs)
+    {
+        Check(output.Callback is null);
+        Console.WriteLine($"{(output.Muted ? 1 : 0)} {output.Writes}");
+    }
+    Console.WriteLine("shared");
+    return;
+}
+
 static void Check(bool condition, [CallerArgumentExpression(nameof(condition))] string? expression = null)
 {
     if (!condition) throw new InvalidOperationException(expression);

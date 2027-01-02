@@ -136,27 +136,12 @@ describe('文本交付', () => {
     );
   });
 
-  it('等目标取正文期间焦点观察不查目标，读取之后异步补做', () => {
-    // Testing: Claude Desktop sends a focus notification when ⌘V is reached; the target is currently waiting for the text from the helper.
-    // The three AX queries from Focus Observation are each fully loaded for 0.25 seconds, with text appearing on the screen 0.5 to 1.3 seconds later.
-    const observer = readFileSync(
-      path.join(appRoot, 'native/mac-helper/Sources/HostInputFocusObserver.swift'),
-      'utf8',
-    );
-    const refresh = observer.slice(observer.indexOf('fileprivate func refreshFocusedElement()'));
-
-    expect(refresh.indexOf('if TextInjector.isAwaitingRead')).toBeGreaterThan(-1);
-    expect(refresh.indexOf('if TextInjector.isAwaitingRead')).toBeLessThan(
-      refresh.indexOf('FocusContext.focusedEvidence()'),
-    );
-    const pointer = observer.slice(observer.indexOf('private func resolvePointerDown('));
-
-    expect(pointer.indexOf('if TextInjector.isAwaitingRead')).toBeLessThan(
-      pointer.indexOf('FocusContext.hitTestEvidence('),
-    );
-    // Required asynchronous processing: The text in the read callback has not been sent yet, and synchronous queries result in waiting for each other.
-    expect(injectorSource).toContain(
-      'DispatchQueue.main.async { HostInputFocusObserver.shared.resumeAfterPaste() }',
+  it('does not start background focus queries while servicing a paste', () => {
+    const main = readFileSync(path.join(appRoot, 'native/mac-helper/Sources/main.swift'), 'utf8');
+    expect(main).not.toContain('HostInputFocusObserver');
+    expect(injectorSource).not.toContain('HostInputFocusObserver');
+    expect(functionBody('func settle(').split('func pasteboard(')[0]).not.toContain(
+      'FocusContext.',
     );
   });
 

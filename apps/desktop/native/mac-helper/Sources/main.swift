@@ -63,7 +63,6 @@ private func readCommands() {
   }
   // Main process exits, and the helper follows to close down.
   DispatchQueue.main.async {
-    HostInputFocusObserver.shared.stop()
     TextInjector.materializeBeforeExit()
     NSApp.terminate(nil)
   }
@@ -213,7 +212,7 @@ private func dispatch(command: String, id: String, object: [String: Any]) {
       y: object["y"] as? Double ?? 0,
       width: object["width"] as? Double ?? 0,
       height: object["height"] as? Double ?? 0)
-    HelperProtocol.emitResult(id: id, data: SystemBar.watch(display: display))
+    HelperProtocol.emitResult(id: id, data: SystemBar.watch(display: display, id: object["watchId"] as? Int ?? 0))
 
   case "ping":
     HelperProtocol.emitResult(id: id, data: ["pong": true])
@@ -224,7 +223,6 @@ private func dispatch(command: String, id: String, object: [String: Any]) {
 }
 
 private func permissionSnapshot() -> [String: Any] {
-  HostInputFocusObserver.shared.refresh()
   let microphone: String
   switch AVCaptureDevice.authorizationStatus(for: .audio) {
   case .authorized: microphone = "granted"
@@ -245,5 +243,4 @@ let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
 Thread.detachNewThread(readCommands)
 HelperProtocol.emit(["type": "hello", "pid": ProcessInfo.processInfo.processIdentifier])
-HostInputFocusObserver.shared.start()
 application.run()

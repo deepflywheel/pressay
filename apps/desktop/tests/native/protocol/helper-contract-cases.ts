@@ -46,12 +46,6 @@ export function helperContractCases(createHelper: () => NativeHelper): void {
     }
   });
 
-  it('宿主输入焦点快照始终是布尔值', async () => {
-    await withHelper(async (helper) => {
-      expect(typeof helper.hostInputFocused).toBe('boolean');
-    });
-  });
-
   it('暂停释放进程之后仍可重新启动', async () => {
     await withHelper(async (helper) => {
       helper.suspend();
